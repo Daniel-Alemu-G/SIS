@@ -1,0 +1,1147 @@
+openapi: 3.0.3
+
+info:
+  title: Ethiopia Soil and Crop viability advisory
+  version: 0.1.0
+  description: |
+    Status: draft. The spec defers named-object and PMTiles work (2026-11-23)
+    until a test database and compatible toolchain are supplied, and it does
+    not authorize Django endpoints or production serving before the Phase 3
+    prerequisites (common stack and scoring bands) exist. These endpoints
+    describe the intended contract; they are not a claim of deployed service.
+
+    Architecture: the browser reads raster tiles from the versioned COG stack,
+    PMTiles/simplified GeoJSON from static hosts (not through Django), and JSON
+    reports from this API. Heavy processing is offline. A request never
+    computes a map layer; soil scores and per-crop viability rasters are
+    precomputed and only read at request time.
+
+    Conventions:
+      * JSON uses snake_case. Coordinates are `lon`/`lat` decimal degrees
+        (EPSG:4326). Distances in km, elevation in m, slope in degrees, rainfall
+        in mm, nitrogen in mg/kg from `sg_n` only (no rescaling).
+      * Missing/nodata values are `null` in JSON, never `NaN` and never a fake
+        zero. Sections whose every value is null may be omitted.
+      * Scores are 0..1 in the API; the UI converts them to 0..100.
+      * Every response carries the stack version (as a body field where the
+        documented body has one, and as the `X-Stack-Version` header otherwise).
+        A stack/manifest version mismatch stops the app at startup.
+      * No accounts, cookies, or personal data. Log request path and timing
+        only. Throttling of `/api/point/` and `/api/search/` is proposed at
+        60 requests/minute/IP; tiles and static files rely on caching.
+      * Paths and options are supplied by environment variables, never
+        hardcoded: DATABASE_URL, STACK_PATH, MANIFEST_PATH, DEM90_PATH,
+        SLOPE90_PATH, SLOPE90_UNIT, LAYERS_PATH, ATTRIBUTION_PATH,
+        TILE_CACHE_SECONDS, CORS_ALLOWED_ORIGINS.
+
+    Items marked `(proposed)` in this document are proposals in the source
+    spec, not settled decisions; they also carry `x-proposed: true` extensions.
+  x-status: draft
+  x-source-specification: Specification/04_api_and_database.md
+  x-phase: 3
+  x-proposed-defaults:
+    point-mode: soil
+    point-throttle-per-minute-per-ip: 60
+    search-throttle-per-minute-per-ip: 60
+    maximum-tile-zoom: 10
+    confidence-alpha-factor: "0.3 + 0.7 * es_confidence"
+    tile-cache-seconds: 31536000
+    point-report-p95-ms-warm: 150
+  x-static-assets:
+    - path: roads.pmtiles
+      delivery: static host with HTTP Range support (minimal node server or object storage); not Django static serving
+    - path: eth_admin1_region.geojson
+      delivery: simplified display copy, gzip and long-cache headers
+    - path: eth_admin3_woreda.geojson
+      delivery: simplified display copy, gzip and long-cache headers; full-resolution polygons remain in PostGIS only
+  x-database:
+    note: |
+      PostGIS (SRID 4326) holds named objects; per-cell numbers stay in the
+      stack. Crop requirements and thresholds are CSV files loaded once at
+      startup, never database tables. The API connects with a read-only user;
+      loaders use a separate user. Schemas are documented here because the
+      source spec includes them, but they are not HTTP resources.
+    models:
+      Woreda: 'pcode, name, zone/region codes and names, raster_id, centroid, geom (MultiPolygon)'
+      Road: 'source_id + source_part, fclass, name, source_names, ref, context_capital, derived_context, context_provenance, is_main, geom (LineString)'
+      Place: 'approved administrative capitals only: source-aware source_id, source, source_version, name, admin_level, local_pcode, woreda/zone/region metadata, geom (Point)'
+      SoilSample: 'plot_code, geom (Point), ca/oc/cu/fe/mg/mn/mo/p/k/si/na/s/zn; no EthioSIS nitrogen field (sg_n is the sole application source)'
+      WoredaStat: 'woreda FK, layer, stack_version, mean, valid_cells'
+    indexes:
+      - 'road_main_gist: partial GiST on geom WHERE is_main'
+      - 'woreda_name_trgm and place_name_trgm: GIN name gin_trgm_ops (pg_trgm)'
+    spatial-query-rules:
+      - 'Distances in km using geography; <-> index-assisted candidates re-ranked by true ST_Distance.'
+      - 'Woreda lookup uses ST_Covers on full-resolution polygons.'
+      - 'Nearest-feature queries: main road, any road, administrative capital, real soil sample.'
+  x-raster-access:
+    note: |
+      `geo/rasters.py` hides all file access with thread-local rasterio handles
+      and a pyproj Transformer; lon/lat must be transformed into the raster CRS
+      before sampling (required for the Albers slope file). Bands are read by
+      name via the manifest's band -> index map; nodata and NaN become null.
+      Slope percentages are converted with degrees(arctan(percent / 100)) only
+      after valid CRS-correct sampling; the 1 km mean is precomputed in degrees.
+    sampling: 'one stack call for all bands for a cell; exact 90 m DEM and slope sampled separately'
+  x-loaders:
+    note: |
+      Standalone in Phase 1, management commands in Phase 3. Every command is
+      idempotent, replaces its own data in one transaction and prints row
+      counts; run VACUUM ANALYZE afterwards. Not exposed as HTTP operations.
+    commands:
+      load_woredas: 'eth_admin3_woreda.geojson; repairs geometries, sets raster_id and centroid'
+      load_roads: 'OSM GeoPackage roads layer + validated capitals; logs non-line features, normalizes lines/source parts, maps highway, preserves names, derived context only for unnamed roads'
+      load_places: 'eth_admincapitals.geojson; source-aware ids and admin metadata, reports coverage/duplicates/rejections'
+      load_samples: 'ethiosis.csv; cleans blank/non-positive/extreme values, averages identical coordinates, batches of 5,000'
+      build_woreda_stats: 'stack + woreda_id band; mean and valid cell count per woreda per layer'
+      check_backend: 'DB counts, EXPLAIN index use, stack/manifest versions, 5 known points through the API'
+  x-acceptance-criteria:
+    - 'Point report on Addis Ababa, Bahir Dar, an Afar lowland point and a point outside Ethiopia matches direct raster/manual DB reads.'
+    - 'CRS/unit check: Albers percent sample matches GDAL; API degrees equal explicit conversion; 1 km value is mean degrees.'
+    - 'Batch equals click: soil quality and per-crop viability agree at 20 random cells.'
+    - 'No EthioSIS coverage returns tier basic with null es_* values.'
+    - 'EXPLAIN shows index scans for every nearest-feature query.'
+    - 'Tiles are 256 x 256 PNG, transparent outside Ethiopia/nodata, correct cache header and versioned URL.'
+    - 'Every non-hidden layer id has a band in the manifest.'
+    - 'Point report p95 < 150 ms warm (proposed target).'
+    - 'Invalid lon/lat, unknown crop, short search and outside-Ethiopia points return the documented error JSON.'
+    - 'Original road names preserved, capital fallbacks labelled derived, centres distinguished from towns and markets; nitrogen only from sg_n in mg/kg.'
+  x-open-questions:
+    - Real P-code format and COD-AB field names (column lengths are a guess).
+    - Main/access road class lists must be confirmed against actual `highway` values before publishing access assets.
+    - Units and thresholds marked `TBD` must be supplied by the owner; such layers stay hidden until filled.
+    - Whether `/api/stats/woreda/` is implemented last.
+    - Static asset deployment (minimal node server supporting Range requests).
+
+servers:
+  - url: /
+    description: Same-origin deployment; JSON API is under `/api/` and tiles under `/tiles/`.
+
+security: []
+
+tags:
+  - name: Point
+    description: Full report for a clicked location.
+  - name: Search
+    description: Woreda and administrative-centre autocomplete.
+  - name: Catalogue
+    description: Layer, crop and metadata catalogues used by the UI.
+  - name: Statistics
+    description: Precomputed woreda aggregates for choropleths.
+  - name: Operations
+    description: Backend health check.
+  - name: Tiles
+    description: Versioned raster tiles rendered from the COG stack.
+
+paths:
+  /api/point/:
+    get:
+      tags: [Point]
+      operationId: getPointReport
+      summary: Full soil, viability and access report for a location
+      description: |
+        Validates input, reads `ethiopia_mask` from the stack (404 when it is
+        0), reads all stack bands for the cell in one call, samples the exact
+        90 m DEM and Albers slope (CRS-transformed, percentage explicitly
+        converted to degrees), runs the PostGIS nearest-feature and
+        point-in-polygon queries, then calls the shared `scoring` functions for
+        the factor breakdown and explanation. The breakdown is recomputed with
+        the same functions used by the offline batch build, so batch and click
+        values agree. Never computes a map layer.
+
+        `mode` only changes which section is highlighted/returned in detail;
+        both soil and viability are always present. `crop` is optional and,
+        when supplied, adds that crop's factor breakdown and explanation.
+
+        Actual market locations are pending; there is no markets section until
+        an approved source exists. `access.nearest_town` retains its key but
+        represents the approved administrative-capital set, not a complete
+        town catalogue.
+      x-proposed: false
+      parameters:
+        - $ref: '#/components/parameters/Lon'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Mode'
+        - $ref: '#/components/parameters/Crop'
+      responses:
+        '200':
+          description: Point report.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointReport'
+              examples:
+                illustrative:
+                  summary: Illustrative values; names, IDs and distances are placeholders
+                  value:
+                    stack_version: 2
+                    query: {lon: 38.95, lat: 8.75, crop: teff, mode: soil}
+                    location:
+                      woreda: {pcode: 'ET......', name: "Ada'a"}
+                      zone: {pcode: 'ET....', name: East Shewa}
+                      region: {pcode: 'ET..', name: Oromia}
+                    terrain:
+                      elevation: {value_m: 1920, resolution_m: 90, cell_mean_1km_m: 1934}
+                      slope: {value_deg: 3.1, resolution_m: 90, cell_mean_1km_deg: 2.4}
+                    rainfall:
+                      kiremt: {mean_mm: 640, std_mm: 110, cv: 0.17}
+                      belg: {mean_mm: 210, std_mm: 80, cv: 0.38}
+                      bega: {mean_mm: 60, std_mm: 40, cv: 0.66}
+                      main_season: kiremt
+                      drought_risk: 0.31
+                    soil:
+                      properties:
+                        phh2o: 6.2
+                        soc: 18.4
+                        n: 1700
+                        cec: 21.0
+                        sand: 31
+                        clay: 40
+                        silt: 29
+                        cfvo: 8
+                        es_zn: 1.1
+                        es_s: 22.0
+                      quality:
+                        score: 0.72
+                        tier: detailed
+                        tier_label: Detailed (backed by nearby measured samples)
+                        data_weight: 0.81
+                        limiting_factor: {id: zn, name: Zinc}
+                        factors:
+                          - {id: ph, name: pH, value: 6.2, unit: pH, score: 0.9}
+                      overall_score: 0.68
+                      nearest_sample: {distance_km: 2.1, plot_code: '...'}
+                    viability:
+                      selected:
+                        crop: teff
+                        score: 0.7
+                        tier: detailed
+                        limiting_factor: {id: zn, name: Zinc}
+                        explanation: 'Teff viability 70: limited by zinc (1.1 mg/kg, below the adequate level).'
+                        factors: []
+                      all:
+                        - {crop: teff, score: 0.7}
+                        - {crop: wheat, score: 0.64}
+                    access:
+                      nearest_main_road:
+                        {name: Addis Ababa - Debre Zeit, ref: A3, class: primary, distance_km: 1.1}
+                      nearest_road:
+                        name: null
+                        ref: null
+                        class: track
+                        distance_km: 0.2
+                        derived_context: 'Nearest administrative capital: Bishoftu'
+                        context_provenance: derived_nearest_administrative_capital
+                        context_capital: {source_id: example-capital-record, name: Bishoftu}
+                      nearest_town:
+                        source_id: example-capital-record
+                        name: Bishoftu
+                        type: administrative_centre
+                        admin_level: 3
+                        source: administrative_capitals
+                        distance_km: 3.2
+                    attribution:
+                      - OpenStreetMap contributors (ODbL)
+                      - ESA WorldCover (CC BY 4.0)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/search/:
+    get:
+      tags: [Search]
+      operationId: searchPlaces
+      summary: Woreda and administrative-centre autocomplete
+      description: |
+        Mixed woreda and approved administrative-centre results, labelled by
+        `type`. Search order is exact prefix match first, then trigram
+        similarity. Centre results carry source-aware identity and an
+        administrative level; they do not imply a complete town catalogue.
+        `q` must be at least 2 characters.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Matching results, best first.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SearchResult'
+              examples:
+                woreda:
+                  value:
+                    - type: woreda
+                      pcode: 'ET......'
+                      name: "Ada'a"
+                      zone: East Shewa
+                      region: Oromia
+                      lon: 38.95
+                      lat: 8.75
+                      bbox: [38.7, 8.5, 39.2, 9.0]
+                administrative_centre:
+                  value:
+                    - type: administrative_centre
+                      source_id: example-capital-record
+                      source: administrative_capitals
+                      name: Bishoftu
+                      admin_level: 3
+                      lon: 38.98
+                      lat: 8.75
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/layers/:
+    get:
+      tags: [Catalogue]
+      operationId: listLayers
+      summary: Layer catalogue for the UI layer picker and legends
+      description: |
+        Reads `data/serving/layers.json`. A layer whose band is missing from
+        the manifest is returned with `"available": false`. Layers with
+        unconfirmed units remain `TBD` and are hidden until the owner supplies
+        values. Scores use fixed 0..1 ranges; context layers (elevation,
+        slope, rainfall, land cover, EthioSIS coverage, distance bands) use
+        mode `context`.
+      responses:
+        '200':
+          description: Layer catalogue.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LayerDescriptor'
+
+  /api/crops/:
+    get:
+      tags: [Catalogue]
+      operationId: listCrops
+      summary: Crops with display names and growing seasons
+      description: |
+        Crop ids come from the requirements CSV (a startup-loaded file, not a
+        database table). `crop` on `/api/point/` must be one of these ids.
+      responses:
+        '200':
+          description: Crop catalogue.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Crop'
+
+  /api/stats/woreda/:
+    get:
+      tags: [Statistics]
+      operationId: getWoredaStats
+      summary: Precomputed woreda means for a choropleth layer
+      description: |
+        Returns a map of woreda p-code to the precomputed layer mean (or null
+        where there are no valid cells), built offline from the stack's
+        `woreda_id` band. Unknown layer ids return 404.
+      x-open-question: Whether this endpoint is implemented last (spec §13).
+      parameters:
+        - $ref: '#/components/parameters/StatsLayer'
+      responses:
+        '200':
+          description: Woreda p-code to mean value mapping.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoredaStats'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/meta/:
+    get:
+      tags: [Catalogue]
+      operationId: getMeta
+      summary: Stack version, data versions and attribution text
+      description: |
+        Attribution text comes from `data/serving/attribution.json`. The UI
+        must display it.
+      responses:
+        '200':
+          description: Metadata and attribution.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meta'
+
+  /api/health/:
+    get:
+      tags: [Operations]
+      operationId: getHealth
+      summary: Backend health (DB, stack, version match)
+      description: |
+        Checks that the database is reachable, the stack opens, and the
+        stack's `stack_version` matches the manifest. 503 when any check fails.
+      responses:
+        '200':
+          description: Backend healthy.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Backend unhealthy.
+          headers:
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: error
+                stack_version: 2
+                checks: {db_reachable: true, stack_open: true, versions_match: false}
+
+  /tiles/v{stack_version}/{layer_id}/{z}/{x}/{y}.png:
+    get:
+      tags: [Tiles]
+      operationId: getRasterTile
+      summary: Versioned 256 px raster tile from the COG stack
+      description: |
+        Looks up the layer in `layers.json`, resolves its band index from the
+        manifest, reads the tile (bilinear for continuous layers, nearest for
+        categorical), rescales to the layer's min/max, applies the colormap,
+        makes nodata transparent, and returns PNG with a long cache lifetime.
+        Layers with `fade_by_confidence` multiply alpha by the proposed factor
+        `0.3 + 0.7 * es_confidence`. Outside the stack extent a transparent
+        tile is returned. The version in the path prevents stale cached tiles
+        after a stack bump.
+
+        Native detail ends near zoom 7-8 (1 km cells); serving up to zoom 10
+        with frontend overzoom beyond that is proposed.
+      x-proposed: true
+      parameters:
+        - name: stack_version
+          in: path
+          required: true
+          description: Stack version embedded in the URL path (`v{N}`).
+          schema: {type: integer, minimum: 1}
+          example: 2
+        - name: layer_id
+          in: path
+          required: true
+          description: Layer id from `layers.json` / `/api/layers/`.
+          schema: {type: string, minLength: 1}
+          example: soil_score_overall
+        - name: z
+          in: path
+          required: true
+          description: Web Mercator zoom level. Maximum 10 is proposed.
+          schema: {type: integer, minimum: 0, maximum: 10}
+          example: 8
+        - name: x
+          in: path
+          required: true
+          schema: {type: integer, minimum: 0}
+          example: 155
+        - name: y
+          in: path
+          required: true
+          schema: {type: integer, minimum: 0}
+          example: 85
+      responses:
+        '200':
+          description: 256 x 256 PNG tile; transparent outside Ethiopia and where nodata.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            X-Stack-Version:
+              $ref: '#/components/headers/StackVersion'
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+
+  parameters:
+    Lon:
+      name: lon
+      in: query
+      required: true
+      description: |
+        Longitude in decimal degrees (EPSG:4326). Must be finite and inside
+        the grid extent. Bounds derive from `pipeline/grid.yaml` (west/east),
+        the single source of truth; regenerate this contract if the grid changes.
+      x-derived-from: pipeline/grid.yaml
+      schema: {type: number, format: double, minimum: 32.9, maximum: 48.0}
+      example: 38.95
+    Lat:
+      name: lat
+      in: query
+      required: true
+      description: |
+        Latitude in decimal degrees (EPSG:4326). Must be finite and inside the
+        grid extent (south/north in `pipeline/grid.yaml`).
+      x-derived-from: pipeline/grid.yaml
+      schema: {type: number, format: double, minimum: 3.4, maximum: 14.9}
+      example: 8.75
+    Mode:
+      name: mode
+      in: query
+      required: false
+      description: |
+        Which section is highlighted and returned in detail. Proposed default
+        `soil`. Both soil and viability sections are always included.
+      x-proposed: true
+      schema:
+        type: string
+        enum: [soil, viability]
+        default: soil
+      example: soil
+    Crop:
+      name: crop
+      in: query
+      required: false
+      description: |
+        Optional crop id. Must exist in the requirements file; when present,
+        the report includes that crop's factor breakdown and explanation text.
+      schema: {type: string, minLength: 1}
+      example: teff
+    Query:
+      name: q
+      in: query
+      required: true
+      description: Autocomplete text; shorter than 2 characters returns 400.
+      schema: {type: string, minLength: 2}
+      example: Ada
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of search results.
+      schema: {type: integer, minimum: 1, default: 8}
+      example: 8
+    StatsLayer:
+      name: layer
+      in: query
+      required: true
+      description: Choropleth layer id from `/api/layers/`; unknown ids return 404.
+      schema: {type: string, minLength: 1}
+      example: soil_score_overall
+
+  headers:
+    StackVersion:
+      description: |
+        Stack version of the served data. Per spec §11 every response includes
+        it; where the documented body has no field for it, it is exposed as
+        this header. It must match `band_manifest.json` at startup.
+      schema: {type: integer, minimum: 1}
+      example: 2
+    CacheControl:
+      description: Cache lifetime from `TILE_CACHE_SECONDS` (default 31536000).
+      schema: {type: string}
+      example: public, max-age=31536000
+
+  responses:
+    BadRequest:
+      description: |
+        Invalid input (e.g. non-finite or out-of-extent coordinates, unknown
+        crop id, or search text shorter than 2 characters).
+      x-note: Only `outside_ethiopia` is a fixed error code in the spec; other codes below are illustrative.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            invalid_coordinates:
+              value: {error: {code: invalid_input, message: 'lon and lat must be finite numbers inside the grid extent.'}}
+            unknown_crop:
+              value: {error: {code: invalid_input, message: 'Unknown crop id.'}}
+            short_query:
+              value: {error: {code: invalid_input, message: 'Search text must be at least 2 characters.'}}
+    NotFound:
+      description: |
+        No data for the location (point inside the grid extent where
+        `ethiopia_mask` is 0, or a point outside Ethiopia), or an unknown
+        layer/layer id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            outside_ethiopia:
+              value: {error: {code: outside_ethiopia, message: No data for this location.}}
+    TooManyRequests:
+      description: Rate limit exceeded. Proposed limit is 60 per minute per IP.
+      x-proposed: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: {code: throttled, message: Rate limit exceeded.}}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: |
+                Machine-readable error code. `outside_ethiopia` is the only
+                code fixed by the spec; codes for invalid coordinates, unknown
+                crops and short search text are not specified yet (examples
+                here are illustrative).
+              example: outside_ethiopia
+            message:
+              type: string
+              example: No data for this location.
+
+    PointReport:
+      type: object
+      required: [stack_version, query]
+      x-notes:
+        - Missing/nodata values are null, never NaN or a fake zero.
+        - Sections whose every value is null may be dropped.
+        - Every value with a source or resolution states it (exact 90 m vs 1 km cell).
+        - Scores are 0..1 in the API.
+        - Attribution must be displayed by the UI.
+      properties:
+        stack_version:
+          type: integer
+          minimum: 1
+          example: 2
+        query:
+          $ref: '#/components/schemas/PointQuery'
+        location:
+          $ref: '#/components/schemas/Location'
+        terrain:
+          $ref: '#/components/schemas/Terrain'
+        rainfall:
+          $ref: '#/components/schemas/Rainfall'
+        soil:
+          $ref: '#/components/schemas/SoilReport'
+        viability:
+          $ref: '#/components/schemas/ViabilityReport'
+        access:
+          $ref: '#/components/schemas/AccessReport'
+        attribution:
+          type: array
+          description: Attribution strings; the UI must display them.
+          items: {type: string}
+          example:
+            - OpenStreetMap contributors (ODbL)
+            - ESA WorldCover (CC BY 4.0)
+
+    PointQuery:
+      type: object
+      required: [lon, lat]
+      properties:
+        lon: {type: number, format: double, example: 38.95}
+        lat: {type: number, format: double, example: 8.75}
+        crop:
+          type: string
+          nullable: true
+          example: teff
+        mode:
+          type: string
+          enum: [soil, viability]
+          default: soil
+          example: soil
+
+    AdminUnit:
+      type: object
+      description: Administrative unit carrying the codes stored on `Woreda`/`Place`.
+      properties:
+        pcode: {type: string, nullable: true, example: 'ET......'}
+        name: {type: string, nullable: true, example: "Ada'a"}
+
+    Location:
+      type: object
+      description: Point-in-polygon lookup against full-resolution woreda polygons in PostGIS.
+      properties:
+        woreda:
+          allOf:
+            - $ref: '#/components/schemas/AdminUnit'
+          nullable: true
+        zone:
+          allOf:
+            - $ref: '#/components/schemas/AdminUnit'
+          nullable: true
+        region:
+          allOf:
+            - $ref: '#/components/schemas/AdminUnit'
+          nullable: true
+      example:
+        woreda: {pcode: 'ET......', name: "Ada'a"}
+        zone: {pcode: 'ET....', name: East Shewa}
+        region: {pcode: 'ET..', name: Oromia}
+
+    Terrain:
+      type: object
+      properties:
+        elevation:
+          $ref: '#/components/schemas/Elevation'
+        slope:
+          $ref: '#/components/schemas/Slope'
+
+    Elevation:
+      type: object
+      description: Exact 90 m click value alongside the precomputed 1 km cell mean.
+      properties:
+        value_m: {type: number, nullable: true, example: 1920}
+        resolution_m: {type: integer, nullable: true, example: 90}
+        cell_mean_1km_m: {type: number, nullable: true, example: 1934}
+
+    Slope:
+      type: object
+      description: |
+        The native Albers slope raster is percentage slope. After CRS-correct
+        sampling, valid values are converted explicitly with
+        `degrees(arctan(percent / 100))` for `value_deg`. `cell_mean_1km_deg`
+        is the precomputed mean of converted 90 m degree values, not a
+        converted 1 km mean percentage. Nodata/null is never converted.
+      properties:
+        value_deg: {type: number, nullable: true, example: 3.1}
+        resolution_m: {type: integer, nullable: true, example: 90}
+        cell_mean_1km_deg: {type: number, nullable: true, example: 2.4}
+
+    Season:
+      type: string
+      enum: [kiremt, belg, bega]
+      description: kiremt Jun-Sep, belg Feb-May, bega Oct-Jan.
+
+    SeasonStats:
+      type: object
+      description: Seasonal rainfall aggregated offline (mean, sample std ddof=1, CV = std/mean).
+      properties:
+        mean_mm: {type: number, nullable: true, example: 640}
+        std_mm: {type: number, nullable: true, example: 110}
+        cv: {type: number, nullable: true, example: 0.17}
+
+    Rainfall:
+      type: object
+      properties:
+        kiremt:
+          allOf:
+            - $ref: '#/components/schemas/SeasonStats'
+          nullable: true
+        belg:
+          allOf:
+            - $ref: '#/components/schemas/SeasonStats'
+          nullable: true
+        bega:
+          allOf:
+            - $ref: '#/components/schemas/SeasonStats'
+          nullable: true
+        main_season:
+          allOf:
+            - $ref: '#/components/schemas/Season'
+          nullable: true
+          example: kiremt
+        drought_risk: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.31}
+
+    SoilProperties:
+      type: object
+      description: |
+        1 km cell values from the stack. `es_*` are EthioSIS-derived and null
+        where there is no sample coverage (tier `basic`). `n` is in mg/kg and
+        comes exclusively from `sg_n`; it is a unit-equivalent replacement for
+        the old g/kg example, not a rescaled input. Properties with unconfirmed
+        units carry a null unit in factor metadata.
+      properties:
+        phh2o: {type: number, nullable: true, example: 6.2}
+        soc: {type: number, nullable: true, example: 18.4}
+        n: {type: number, nullable: true, example: 1700}
+        cec: {type: number, nullable: true, example: 21.0}
+        sand: {type: number, nullable: true, example: 31}
+        clay: {type: number, nullable: true, example: 40}
+        silt: {type: number, nullable: true, example: 29}
+        cfvo: {type: number, nullable: true, example: 8}
+        es_zn: {type: number, nullable: true, example: 1.1}
+        es_s: {type: number, nullable: true, example: 22.0}
+      additionalProperties: {type: number, nullable: true}
+
+    LimitingFactor:
+      type: object
+      description: Lowest-scoring factor (Liebig's law) reported for soil and viability.
+      properties:
+        id: {type: string, example: zn}
+        name: {type: string, example: Zinc}
+
+    Factor:
+      type: object
+      properties:
+        id: {type: string, example: ph}
+        name: {type: string, example: pH}
+        value: {type: number, nullable: true, example: 6.2}
+        unit:
+          type: string
+          nullable: true
+          description: Null until the owner confirms the unit (no invented units).
+          example: pH
+        score: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.9}
+
+    SoilQuality:
+      type: object
+      properties:
+        score: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.72}
+        tier:
+          type: string
+          nullable: true
+          enum: [detailed, basic]
+          description: detailed = backed by nearby measured EthioSIS samples; basic = SoilGrids estimate only.
+          example: detailed
+        tier_label:
+          type: string
+          nullable: true
+          example: Detailed (backed by nearby measured samples)
+        data_weight: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.81}
+        limiting_factor:
+          allOf:
+            - $ref: '#/components/schemas/LimitingFactor'
+          nullable: true
+        factors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Factor'
+
+    NearestSample:
+      type: object
+      description: Nearest real EthioSIS point (not an IDW estimate).
+      properties:
+        distance_km: {type: number, nullable: true, example: 2.1}
+        plot_code: {type: string, nullable: true, example: '...'}
+
+    SoilReport:
+      type: object
+      properties:
+        properties:
+          $ref: '#/components/schemas/SoilProperties'
+        quality:
+          $ref: '#/components/schemas/SoilQuality'
+        overall_score: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.68}
+        nearest_sample:
+          allOf:
+            - $ref: '#/components/schemas/NearestSample'
+          nullable: true
+
+    CropScore:
+      type: object
+      properties:
+        crop: {type: string, example: teff}
+        score: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.7}
+
+    SelectedViability:
+      type: object
+      description: Present in detail when `crop` is supplied on the request.
+      properties:
+        crop: {type: string, example: teff}
+        score: {type: number, nullable: true, minimum: 0, maximum: 1, example: 0.7}
+        tier: {type: string, nullable: true, enum: [detailed, basic], example: detailed}
+        limiting_factor:
+          allOf:
+            - $ref: '#/components/schemas/LimitingFactor'
+          nullable: true
+        explanation:
+          type: string
+          nullable: true
+          example: 'Teff viability 70: limited by zinc (1.1 mg/kg, below the adequate level).'
+        factors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Factor'
+
+    ViabilityReport:
+      type: object
+      properties:
+        selected:
+          allOf:
+            - $ref: '#/components/schemas/SelectedViability'
+          nullable: true
+        all:
+          type: array
+          description: All crop scores, precomputed offline.
+          items:
+            $ref: '#/components/schemas/CropScore'
+
+    RoadBase:
+      type: object
+      description: |
+        Source names and `ref` are preserved; `ref` is null when absent, and
+        no references are invented. `class` maps from the actual `highway`
+        value. Distances are true geography distances in km from an
+        index-assisted candidate set re-ranked by true distance.
+      properties:
+        name: {type: string, nullable: true, example: Addis Ababa - Debre Zeit}
+        ref: {type: string, nullable: true, example: A3}
+        class: {type: string, nullable: true, example: primary}
+        distance_km: {type: number, nullable: true, example: 1.1}
+
+    ContextCapital:
+      type: object
+      description: Approved administrative capital associated with an unnamed road offline.
+      properties:
+        source_id: {type: string, example: example-capital-record}
+        name: {type: string, nullable: true, example: Bishoftu}
+
+    RoadAccess:
+      allOf:
+        - $ref: '#/components/schemas/RoadBase'
+        - type: object
+          x-display-rule: |
+            Prefer a usable original name/reference. If none exists, display
+            `derived_context`, the associated capital's source-aware
+            ID/name and `context_provenance` as derived context - not as the
+            road's name. If context is unavailable, use "Unnamed <class>".
+            Never fabricate capital-to-capital labels or proximity cutoffs.
+          properties:
+            derived_context:
+              type: string
+              nullable: true
+              example: 'Nearest administrative capital: Bishoftu'
+            context_provenance:
+              type: string
+              nullable: true
+              enum: [derived_nearest_administrative_capital]
+              example: derived_nearest_administrative_capital
+            context_capital:
+              allOf:
+                - $ref: '#/components/schemas/ContextCapital'
+              nullable: true
+
+    AdministrativeCentre:
+      type: object
+      description: |
+        Approved administrative-capital point retained under the legacy
+        `nearest_town` key. It is not a complete town catalogue, and it is not
+        a market. No invented city classes, populations or OSM IDs.
+      properties:
+        source_id: {type: string, example: example-capital-record}
+        source: {type: string, nullable: true, example: administrative_capitals}
+        source_version: {type: string, nullable: true}
+        name: {type: string, nullable: true, example: Bishoftu}
+        type: {type: string, enum: [administrative_centre], example: administrative_centre}
+        admin_level: {type: integer, minimum: 0, maximum: 3, nullable: true, example: 3}
+        distance_km: {type: number, nullable: true, example: 3.2}
+
+    AccessReport:
+      type: object
+      description: |
+        No `markets` section: actual market locations are pending and woreda
+        polygons or capital points must not be substituted for verified
+        markets.
+      properties:
+        nearest_main_road:
+          allOf:
+            - $ref: '#/components/schemas/RoadBase'
+          nullable: true
+        nearest_road:
+          allOf:
+            - $ref: '#/components/schemas/RoadAccess'
+          nullable: true
+        nearest_town:
+          allOf:
+            - $ref: '#/components/schemas/AdministrativeCentre'
+          nullable: true
+
+    WoredaSearchResult:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [woreda]}
+        pcode: {type: string, nullable: true, example: 'ET......'}
+        name: {type: string, nullable: true, example: "Ada'a"}
+        zone: {type: string, nullable: true, example: East Shewa}
+        region: {type: string, nullable: true, example: Oromia}
+        lon: {type: number, nullable: true, example: 38.95}
+        lat: {type: number, nullable: true, example: 8.75}
+        bbox:
+          type: array
+          description: '[west, south, east, north]'
+          items: {type: number}
+          minItems: 4
+          maxItems: 4
+          example: [38.7, 8.5, 39.2, 9.0]
+
+    AdministrativeCentreSearchResult:
+      type: object
+      required: [type, source_id]
+      description: |
+        Source-aware identity is preserved because `loc_pcode` may be empty
+        and level/P-code keys can repeat; distinct records are not merged.
+      properties:
+        type: {type: string, enum: [administrative_centre]}
+        source_id: {type: string, example: example-capital-record}
+        source: {type: string, nullable: true, example: administrative_capitals}
+        source_version: {type: string, nullable: true}
+        name: {type: string, nullable: true, example: Bishoftu}
+        admin_level: {type: integer, minimum: 0, maximum: 3, nullable: true, example: 3}
+        local_pcode: {type: string, nullable: true}
+        woreda_pcode: {type: string, nullable: true}
+        woreda_name: {type: string, nullable: true}
+        zone_pcode: {type: string, nullable: true}
+        zone_name: {type: string, nullable: true}
+        region_pcode: {type: string, nullable: true}
+        region_name: {type: string, nullable: true}
+        lon: {type: number, nullable: true}
+        lat: {type: number, nullable: true}
+        bbox:
+          type: array
+          items: {type: number}
+          minItems: 4
+          maxItems: 4
+
+    SearchResult:
+      oneOf:
+        - $ref: '#/components/schemas/WoredaSearchResult'
+        - $ref: '#/components/schemas/AdministrativeCentreSearchResult'
+      discriminator:
+        propertyName: type
+        mapping:
+          woreda: '#/components/schemas/WoredaSearchResult'
+          administrative_centre: '#/components/schemas/AdministrativeCentreSearchResult'
+
+    LayerValue:
+      description: Numeric range bound, or the literal `TBD` while the owner has not confirmed units.
+      oneOf:
+        - type: number
+        - type: string
+          enum: [TBD]
+
+    LayerLegend:
+      type: object
+      properties:
+        type: {type: string, example: gradient}
+        labels:
+          type: array
+          items: {type: string}
+          example: [Poor, Good]
+
+    LayerClass:
+      type: object
+      properties:
+        label: {type: string, example: Cropland}
+        color: {type: string, example: '#f096ff'}
+
+    LayerDescriptor:
+      type: object
+      required: [id]
+      description: One entry of `data/serving/layers.json`; the UI builds its picker and legends from this.
+      properties:
+        id: {type: string, example: soil_score_overall}
+        label: {type: string, example: Overall soil quality}
+        mode:
+          type: string
+          enum: [soil, viability, context]
+          example: soil
+        band: {type: string, example: soil_score_overall}
+        crop: {type: string, example: teff}
+        type: {type: string, enum: [continuous, categorical], example: continuous}
+        unit: {type: string, nullable: true, description: 'TBD or null until confirmed.', example: 'TBD'}
+        min:
+          $ref: '#/components/schemas/LayerValue'
+        max:
+          $ref: '#/components/schemas/LayerValue'
+        colormap: {type: string, example: RdYlGn}
+        resampling: {type: string, enum: [bilinear, nearest], example: bilinear}
+        legend:
+          $ref: '#/components/schemas/LayerLegend'
+        classes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/LayerClass'
+          example: {'40': {label: Cropland, color: '#f096ff'}}
+        fade_by_confidence:
+          type: boolean
+          description: EthioSIS nutrient layers fade extrapolated areas with the proposed alpha factor.
+          x-proposed: true
+          example: true
+        description: {type: string, example: 'Soil and rainfall reliability, advisory estimate'}
+        available:
+          type: boolean
+          default: true
+          description: False when the layer's band is missing from the manifest.
+
+    Crop:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, example: teff}
+        name:
+          type: string
+          description: Display name for the UI.
+          example: Teff
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Season'
+          example: [kiremt]
+
+    WoredaStats:
+      type: object
+      description: Map from woreda p-code to the precomputed mean for the requested layer.
+      additionalProperties: {type: number, nullable: true}
+      example: {'ET......': 0.72}
+
+    Meta:
+      type: object
+      required: [stack_version]
+      properties:
+        stack_version: {type: integer, minimum: 1, example: 2}
+        data_versions:
+          type: object
+          additionalProperties: {type: string}
+          description: Versions of the underlying prepared datasets.
+          example: {soilgrids: 'v2.0', chirps: 'v1.0'}
+        attribution:
+          type: array
+          items: {type: string}
+          example:
+            - OpenStreetMap contributors (ODbL)
+            - ESA WorldCover (CC BY 4.0)
+
+    Health:
+      type: object
+      required: [status]
+      x-response-shape: proposed
+      description: The spec requires DB reachable, stack opens and versions match; the field shape below is a proposal.
+      properties:
+        status: {type: string, enum: [ok, error], example: ok}
+        stack_version: {type: integer, minimum: 1, nullable: true, example: 2}
+        checks:
+          type: object
+          properties:
+            db_reachable: {type: boolean, example: true}
+            stack_open: {type: boolean, example: true}
+            versions_match: {type: boolean, example: true}
