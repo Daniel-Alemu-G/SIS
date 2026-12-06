@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Phase 3 display asset smoke test</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/pmtiles@4.3.0/dist/pmtiles.js"></script>
+<p id="status">Testing display assets…</p>
+<button id="overview">Main roads (zoom 7)</button>
+<button id="detail">All roads + woredas (zoom 11)</button>
+<div id="map" style="height:80vh"></div>
+<script>
+  const base = new URLSearchParams(location.search).get('assets') ?? 'http://127.0.0.1:8081/assets/v2';
+  const status = document.getElementById('status');
+  const line = (id, source, color, extra) => ({
+    id, source, type: 'line', paint: { 'line-color': color, 'line-width': 1.2 }, ...extra
+  });
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol('pmtiles', protocol.tile);
+  const map = new maplibregl.Map({
+    container: 'map', center: [38.74, 9.03], zoom: 7, style: {
+      version: 8,
+      sources: {
+        roads: { type: 'vector', url: `pmtiles://${base}/roads.pmtiles`, attribution: '© OpenStreetMap contributors (ODbL 1.0)' },
+        regions: { type: 'geojson', data: `${base}/eth_admin1_region.geojson` },
+        woredas: { type: 'geojson', data: `${base}/eth_admin3_woreda.geojson` },
+      },
+      layers: [
+        line('woredas', 'woredas', '#8ba7ab', { minzoom: 7 }),
+        line('regions', 'regions', '#172b39', {}),
+        line('roads_main', 'roads', '#b93a21', { 'source-layer': 'roads_main', maxzoom: 9 }),
+        line('roads_all', 'roads', '#354b69', { 'source-layer': 'roads_all', minzoom: 9 }),
+      ],
+    },
+  });
+  let failed = false;
+  map.on('error', event => { failed = true; status.textContent = `FAIL: ${event.error.message}`; });
+  map.on('idle', () => {
+    if (failed) return;
+    const layer = map.getZoom() < 9 ? 'roads_main' : 'roads_all';
+    const count = map.queryRenderedFeatures({ layers: [layer] }).length;
+    status.textContent = count ? `OK: ${count} visible ${layer} features` : `No visible ${layer} features`;
+  });
+  document.getElementById('overview').onclick = () => map.jumpTo({ center: [38.74, 9.03], zoom: 7 });
+  document.getElementById('detail').onclick = () => map.jumpTo({ center: [38.74, 9.03], zoom: 11 });
+</script>
+</html>

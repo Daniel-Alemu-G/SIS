@@ -1,0 +1,5 @@
+-r pipeline.txt
+Django==5.2.20
+django-cors-headers==4.9.0
+Pillow==12.3.0
+psycopg==3.3.9
