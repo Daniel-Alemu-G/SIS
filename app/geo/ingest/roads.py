@@ -92,7 +92,7 @@ def load_roads(path, initial, source):
             raise ValueError("load_places must succeed before load_roads")
         cursor.execute("LOCK TABLE road IN SHARE ROW EXCLUSIVE MODE")
         cursor.execute("DELETE FROM road")
-        associations = nearest_sql("place", "r.geom::geography", guard="r.name = '' AND r.ref = ''")
+        associations = nearest_sql("place", "r.geom::geography", guard="r.name = '' AND r.ref = ''", single_seed=True)
         # Run context lookup only on unnamed lines; named lines do not get
         # generated names or claims about routes or road endpoints.
         cursor.execute(f"""
