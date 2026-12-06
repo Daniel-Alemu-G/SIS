@@ -1,0 +1,83 @@
+# Phase 3 backend (local setup)
+
+Run these commands from the repository root. This app reads the **already accepted v2 stack**. It does not build a raster, update thresholds or serve a full map UI. The HTTP contract is in [`openapi.yaml`](../openapi.yaml).
+
+## Stack-only API
+
+Use Python 3.12 with system GDAL/GEOS bindings. Reuse the pipeline `.venv`, or create it with `python3.12 -m venv --system-site-packages .venv`. Use only trusted local inputs; GDAL 3.9+ is recommended for production (Django warns about spatial reference handling on the local GDAL 3.8.4).
+
+```bash
+.venv/bin/python -m pip install -r requirements/backend.txt
+set -a
+. app/dev.env.example           # or source a private .env using these settings
+set +a
+export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+unset DATABASE_URL
+.venv/bin/python -m app.manage check_backend
+.venv/bin/python -m app.manage runserver 127.0.0.1:8000 --noreload
+```
+
+The example paths point to `common_stack_v2.tif`, its accepted manifest, `woreda_id_lookup.csv`, the original 90 m DEM and Albers percent slope, and the four presentation files under `data/serving/`. Startup verifies the manifest, named bands, raster SHA-256 and lookup SHA-256, then restores the scoring engine from the manifest. Do not substitute the 1 km terrain rasters for the exact-point inputs: startup checks their native resolution and CRS. Keep the files immutable while serving. Configure `DJANGO_ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` for the origins you actually use.
+
+Try `/api/health/`, `/api/layers/`, `/api/crops/`, `/api/meta/`, or `/api/point/?lon=38.7584762&lat=9.0105067&mode=viability`. Use the versioned tile URL template in the layer catalogue. With no database, point reports use the raster cell-centre woreda; search and woreda statistics are unavailable. If no layer palette has been approved (currently `best_crop`), the layer is flagged unavailable and its tile returns 404. The best crop still appears in the point report.
+
+## PostGIS data and validation
+
+Use a **disposable database** for local checks. PostgreSQL 16 with PostGIS 3.4 was used here. The database needs `postgis` and `pg_trgm`. A privileged local account can let GeoDjango enable `postgis` and the migration enable `pg_trgm`; otherwise have the DBA enable them first.
+
+```bash
+export DATABASE_URL='postgresql://YOUR_LOADER_ROLE@localhost/soil_phase3'
+.venv/bin/python -m app.manage migrate --noinput
+.venv/bin/python -m app.manage load_woredas
+.venv/bin/python -m app.manage load_places
+.venv/bin/python -m app.manage load_samples
+.venv/bin/python -m app.manage load_roads
+.venv/bin/python -m app.manage build_woreda_stats
+```
+
+The loaders replace their own rows transactionally. `load_roads` needs the capitals and may take several minutes. Load changed capital sources into a fresh database so road context cannot reference an outdated source. See the source hashes, count reconciliation and exclusions under `LOAD_AUDIT_DIR` (`data/interim/postgis_load/` by default). The supplied release reconciles to:
+
+| Dataset | Loaded | Notes |
+|---|---:|---|
+| Woredas | 1,148 | Full-resolution v04 polygons matched by P-code and raster ID |
+| Administrative capitals | 857 | 15 repeated level/P-code keys retained as distinct records; `loc_pcode` is empty |
+| EthioSIS samples | 52,004 | 52,055 input rows; 45 invalid coordinates and 6 duplicate-coordinate merges |
+| Roads | 395,963 | 3,013 non-line records and 51,071 disallowed lines excluded; 14,581 main roads |
+| Woreda statistics | 35,588 | 31 continuous layers; unweighted mean by raster ID, null when no valid cells |
+
+Use a separate **read-only role** for Django, not the loader account. For example, as the database owner, after creating a login role named `soil_reader` with your local authentication method:
+
+```sql
+GRANT CONNECT ON DATABASE soil_phase3 TO soil_reader;
+GRANT USAGE ON SCHEMA public TO soil_reader;
+GRANT SELECT ON woreda, place, soil_sample, road, woreda_stat TO soil_reader;
+ALTER ROLE soil_reader IN DATABASE soil_phase3 SET default_transaction_read_only = on;
+```
+
+Switch `DATABASE_URL` to the reader URL before starting Django or running `check_backend`. That command compares point reports against direct COG and independent distance queries, checks the PostGIS spatial query plans and reports warm repeated-site latency. Django uses full polygons for `location.method: point_in_polygon`; a raster ID of zero still means `location: null`. Road names and raw surfaces are preserved. The capital association is derived context for unnamed roads, not an official name or route. The centres do not cover all towns and are not market locations.
+
+## Display assets (separate Node service)
+
+Install Tippecanoe and `tile-join` with PMTiles v3 output (verified with 2.49.0); set `TIPPECANOE_PATH` and `TILE_JOIN_PATH` if the tools are not on `PATH`. With PostGIS loaded, run:
+
+```bash
+.venv/bin/python -m app.manage build_display_assets
+ASSET_DIR=data/processed/display/v2 ASSET_VERSION=2 \
+  ASSET_CORS_ORIGINS=http://127.0.0.1:8080 ASSET_CACHE_SECONDS=0 \
+  node app/assets/server.mjs
+```
+
+Use a supported Node.js LTS. The host defaults to `127.0.0.1:8081`, and serves only the three versioned assets. `roads.pmtiles` contains `roads_main` at z4–8 and `roads_all` at z9–12; dense tiles can be thinned for display without changing the PostGIS roads. The archive is served as raw bytes with single-range HTTP 206 support. Both display-only GeoJSONs negotiate gzip. A build stages its work in `DISPLAY_WORK_DIR` and copies the validated files and `display_build.json` to `DISPLAY_OUTPUT_DIR/v2/`. Set `ASSET_BASE_URL=http://127.0.0.1:8081/assets` in Django to advertise these URLs via `/api/meta/`. Restart the host after a rebuild. For deployed caches (default one year), don't replace the bytes behind a versioned URL without a cache purge or a new versioned base URL.
+
+To view both road layers, run `.venv/bin/python -m http.server 8080 --bind 127.0.0.1 --directory app/assets` and open `http://127.0.0.1:8080/smoke.html`. This test page uses pinned MapLibre and PMTiles scripts from a CDN. Use its buttons to check main roads at zoom 7 and all roads plus woreda boundaries at zoom 11.
+
+## Tests
+
+```bash
+TEST_STACK_V2=data/processed/stack_v2_validation.json .venv/bin/python -m app.manage test app.geo.tests
+node --test app/assets/server.test.mjs
+```
+
+Source the dev settings first. `TEST_STACK_V2` enables the real-stack tests, including bitwise batch/click agreement at the 42 accepted samples and 20 additional random cells. The PostGIS tests run only when `DATABASE_URL` is set; for those use a disposable writer with permission to create, migrate and drop the separate Django test database. Keep the throttling and long-cache defaults for normal local operation; the limiter is per worker and not a substitute for a shared proxy limit.
+
+Neither fertilizer rates nor market locations are served pending approved sources. Unconfirmed licences and dates remain `TBD` in `/api/meta/`. No optional access raster bands were added, and the existing accepted package is unchanged.
