@@ -1,0 +1,14 @@
+{
+  "sources": [
+    {"id": "soilgrids", "name": "SoilGrids", "licence": "TBD", "date": "TBD", "url": null, "attribution": "SoilGrids"},
+    {"id": "africansoilgrids", "name": "AfricanSoilGrids phosphorus", "licence": "TBD", "date": "TBD", "url": null, "attribution": "AfricanSoilGrids (phosphorus)"},
+    {"id": "ethiosis", "name": "EthioSIS", "licence": "TBD", "date": "TBD", "url": null, "attribution": "EthioSIS"},
+    {"id": "copernicus", "name": "Copernicus DEM GLO-90", "licence": "TBD", "date": "TBD", "url": null, "attribution": "Copernicus DEM"},
+    {"id": "chirps", "name": "CHIRPS seasonal rainfall", "licence": "TBD", "date": "TBD", "url": null, "attribution": "CHIRPS"},
+    {"id": "temperature", "name": "Supplied seasonal temperature product", "licence": "TBD", "date": "TBD", "url": null, "attribution": "Seasonal temperature product"},
+    {"id": "worldcover", "name": "ESA WorldCover", "licence": "CC BY 4.0", "date": "TBD", "url": "https://esa-worldcover.org/", "attribution": "ESA WorldCover (CC BY 4.0)"},
+    {"id": "cod_ab", "name": "OCHA administrative boundaries and capitals (v04)", "licence": "TBD", "date": "2025-01-01", "url": null, "attribution": "OCHA administrative boundaries and capitals"},
+    {"id": "osm", "name": "OpenStreetMap / Geofabrik Ethiopia snapshot", "licence": "ODbL-1.0", "date": "2026-10-12", "url": "https://www.openstreetmap.org/copyright", "attribution": "OpenStreetMap contributors (ODbL)"}
+  ],
+  "disclaimer": "Advisory estimates from public data; not a substitute for local agronomic advice."
+}

@@ -1,0 +1,8 @@
+{
+  "teff": {"scientific_name": "Eragrostis tef"},
+  "wheat": {"scientific_name": "Triticum aestivum"},
+  "maize": {"scientific_name": "Zea mays"},
+  "sorghum": {"scientific_name": "Sorghum bicolor"},
+  "barley": {"scientific_name": "Hordeum vulgare"},
+  "chickpea": {"scientific_name": "Cicer arietinum"}
+}
