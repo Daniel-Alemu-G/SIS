@@ -12,24 +12,26 @@ _POINT = "ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)"
 WOREDA_SQL = f"SELECT id FROM woreda WHERE ST_Covers(geom, {_POINT}) ORDER BY pcode LIMIT 1"
 
 
-def nearest_sql(table, point, *, main=False, guard="TRUE"):
+def nearest_sql(table, point, *, main=False, guard="TRUE", single_seed=False):
     """Use geography KNN then refine on the spheroid, without a fixed search radius.
 
-    KNN uses spherical distances. The smallest spheroid distance among the first
-    8 candidates is an upper bound on the true answer. An indexed ST_DWithin
-    search inside that bound corrects any difference in ordering, including ties.
+    KNN uses spherical distances. An exact distance to any candidate bounds
+    the true answer. Use several candidates to tighten the bound for point
+    queries, but only one for the bulk road-to-capital load. An indexed
+    ST_DWithin search corrects any difference in spherical ordering, including ties.
     All SQL fragments here are supplied by the application, never a request.
     """
     if table not in {"road", "place", "soil_sample"} or (main and table != "road"):
         raise ValueError("unknown nearest-feature table")
     restriction = "is_main AND " if main else ""
+    seeds = 1 if single_seed else 8
     return f"""
         SELECT exact.id, exact.metres / 1000.0 AS distance_km
         FROM (
             SELECT min(ST_Distance(candidate.geom::geography, {point})) AS metres
             FROM (SELECT geom FROM {table}
                   WHERE {restriction}({guard})
-                  ORDER BY geom::geography <-> {point} LIMIT 8) AS candidate
+                  ORDER BY geom::geography <-> {point} LIMIT {seeds}) AS candidate
         ) AS bound
         CROSS JOIN LATERAL (
             SELECT id, ST_Distance(geom::geography, {point}) AS metres
