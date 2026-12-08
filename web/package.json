@@ -1,0 +1,35 @@
+{
+  "name": "soil-information-system-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "api:types": "openapi-typescript ../openapi.yaml -o src/api/schema.d.ts",
+    "test": "vitest run src",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.2.8",
+    "maplibre-gl": "5.6.0",
+    "pmtiles": "4.3.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-router-dom": "7.9.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "5.1.1",
+    "openapi-typescript": "7.10.1",
+    "typescript": "~5.9.3",
+    "vite": "7.3.1",
+    "vitest": "4.0.18"
+  }
+}
