@@ -1,5 +1,4 @@
-# Ethiopian Soil and Crop Viability Information System
-
+# ET Soil Data and Crop Viability
 An interactive map for exploring soil, growing conditions and crop suitability in Ethiopia. Click the map, enter coordinates, or search by name for a woreda (district) or an administrative centre when PostGIS is loaded.
 
 - **Plot explorer:** View overall soil quality or individual soil, rainfall and drought layers. The plot report shows nutrients, rainfall by season, drought risk and terrain, plus nearby roads and administrative centres when PostGIS is loaded.
@@ -7,7 +6,26 @@ An interactive map for exploring soil, growing conditions and crop suitability i
 
 The map combines Ethiopian Soil Information System (EthioSIS) field samples from Ethiopia’s Ministry of Agriculture and Agricultural Transformation Agency with ISRIC SoilGrids, climate, terrain and land-cover data. Heavy processing happens offline. The app reads precomputed rasters for values on the map and PostGIS for named features and location lookups.
 
+
+
 The scores are advisory estimates, not yield forecasts, field measurements or a substitute for local agronomic advice. The app does not provide live weather, market locations or prices, fertilizer rates or saved plots.
+
+### Tech Stack
+
+**Backend**: Django, GeoDjango 
+
+  - minimal NodeJS for HTTPrange requests of PMTiles
+
+
+**API**: Django-REST-Framework
+
+**Database**: PostgreSQL + PostGIS
+
+**Offline pipelining and raster manipulaiton**: GDAL, RasterIO
+
+**Frontend**: Vite, React, with MapLibre GL and PMTiles JS
+
+**Base map**: Positron base map, OpenFreeMaps.
 
 ### Screenshots
 
