@@ -1,4 +1,8 @@
-# ET Soil Data and Crop Viability
+<h1 align="center">
+  ET Soil Data and Crop Viability
+</h1>
+
+
 An interactive map for exploring soil, growing conditions and crop suitability in Ethiopia. Click the map, enter coordinates, or search by name for a woreda (district) or an administrative centre when PostGIS is loaded.
 
 - **Plot explorer:** View overall soil quality or individual soil, rainfall and drought layers. The plot report shows nutrients, rainfall by season, drought risk and terrain, plus nearby roads and administrative centres when PostGIS is loaded.
@@ -23,13 +27,12 @@ The scores are advisory estimates, not yield forecasts, field measurements or a 
 
 **Offline pipelining and raster manipulaiton**: GDAL, RasterIO
 
-**Frontend**: Vite, React, with MapLibre GL and PMTiles JS
+**Frontend**: MapLibre GL and PMTiles JS with Vite and React
 
 **Base map**: Positron base map, OpenFreeMaps.
 
 ### Screenshots
 
-Both views below show the same plot in Ada’a, using the v2 rasters and boundary overlays with the basemap turned off.
 
 
 ## Pipeline
