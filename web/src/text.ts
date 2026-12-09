@@ -1,6 +1,17 @@
 export const text = {
   title: 'Crop Viability Information System',
   tabs: { soil: 'Plot explorer', viability: 'Crop viability mapper' },
+  scoreHelp: {
+    methodologyLink: 'Methodology (coming soon)',
+    overall: {
+      label: 'About the overall soil score',
+      description: 'This 0–100 score combines soil-condition ratings from SoilGrids and nearby EthioSIS samples where available. Rainfall variability can lower the score.',
+    },
+    dataQuality: {
+      label: 'About data quality',
+      description: 'This label shows how much support the estimate has from nearby EthioSIS field samples. Basic uses SoilGrids alone; partly detailed and detailed indicate increasing sample support.',
+    },
+  },
   search: {
     label: 'Search for a woreda, administrative centre or coordinates',
     placeholder: 'Search Woreda, Town Or Coordinates (Lon, Lat)',

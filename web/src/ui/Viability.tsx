@@ -5,7 +5,8 @@ import type { Crop, Factor, LocatedReport, Ramp } from '../api/client';
 import { confirmed, listSeasons, measurement, numeric, scoreClass, scoreNumber } from '../format';
 import { text } from '../text';
 import { TerrainValues } from './PlotReport';
-import { Badge, Icon, InfoChip, NoData, Note, RangeBar, ScoreBar, ScoreMark } from './shared';
+import { ScoreQuality } from './ScoreHelp';
+import { Icon, InfoChip, NoData, Note, RangeBar, ScoreBar, ScoreMark } from './shared';
 
 export function CropMethod({ crop, crops, disclaimer, choose }: { crop: Crop; crops: Crop[]; disclaimer: string; choose: (id: string) => void }) {
   const id = useId();
@@ -148,10 +149,10 @@ export function ViabilityReport({ report, ramp, cutoffs, refresh }: {
           <div><h3 className="score-class">{scoreClass(score, cutoffs)} viability</h3>
             <span className="visually-hidden">{scoreNumber(score)} / 100</span>
             {reason && <p className="muted">{reason}</p>}
-            <Badge tier={selected.tier} label={selected.tier_label} />
           </div>
         </div>
         {detail && <FactorDetail factor={detail} ramp={ramp} cutoffs={cutoffs} />}
+        <ScoreQuality tier={selected.tier} label={selected.tier_label} explain />
       </section>
       <div className="score-footnotes small muted">
         {confirmed(detail?.value_source) && <p>{text.viability.source} {detail.value_source}{detail.resolution && ` · ${detail.resolution}`}</p>}

@@ -4,6 +4,7 @@ import { confirmed, coordinates, distance, droughtLevel, measurement, rainfallAm
 import { DROUGHT_READING_KEY, rainfallReadingKey } from '../layerReading';
 import type { LayerReading } from '../layerReading';
 import { text } from '../text';
+import { ScoreHelp, ScoreQuality } from './ScoreHelp';
 import { Icon, NoData, RangeBar, ScoreBar, ScoreMark } from './shared';
 
 function SoilQuality({ soil, ramp, cutoffs }: { soil: LocatedReport['soil']; ramp: Ramp; cutoffs: number[] }) {
@@ -15,13 +16,13 @@ function SoilQuality({ soil, ramp, cutoffs }: { soil: LocatedReport['soil']; ram
   return <section className="card soil-score">
     <ScoreMark value={score} ramp={ramp} />
     <div>
-      <h3 className="eyebrow">{text.plot.score}</h3>
+      <ScoreHelp {...text.scoreHelp.overall}><h3 className="eyebrow">{text.plot.score}</h3></ScoreHelp>
       <p className="score-class">{scoreClass(score, cutoffs)} · {scoreNumber(score)} / 100</p>
       <p className="muted">{reason}</p>
       {isNumber(soil.drought_penalty) && soil.drought_penalty > 0 &&
         <p className="muted small">{text.plot.variability(scoreNumber(soil.drought_penalty))}</p>}
     </div>
-    {quality?.tier && quality.tier_label && <p className="soil-score__quality small muted">{quality.tier_label}</p>}
+    <ScoreQuality tier={quality?.tier} label={quality?.tier_label} />
   </section>;
 }
 

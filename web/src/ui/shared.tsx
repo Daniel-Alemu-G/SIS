@@ -43,10 +43,6 @@ export function Skeleton({ slow }: { slow: boolean }) {
   </div>;
 }
 
-export function Badge({ tier, label }: { tier?: string | null; label?: string | null }) {
-  return tier && label ? <span className="quality-badge" data-tier={tier}>{label}</span> : null;
-}
-
 export function ScoreMark({ value, ramp, tinted }: { value: number; ramp: Ramp; tinted?: boolean }) {
   const style = tinted ? { '--score-colour': rampColour(ramp, value) } as CSSProperties : undefined;
   return <span className={`score-mark${tinted ? ' score-mark--tinted' : ''}`} style={style} aria-hidden="true">{scoreNumber(value)}</span>;

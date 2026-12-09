@@ -37,6 +37,7 @@ function point(url: URL) {
   const crop = url.searchParams.get('crop') ?? 'teff';
   const built = lon === 40;
   const basic = lon === 41;
+  const partial = lon === 45;
   const steep = lon === 43;
   const border = 0.004;
   const factor = {
@@ -45,8 +46,9 @@ function point(url: URL) {
   };
   const slope = { id: 'slope', name: 'Slope', group: 'terrain', value: steep ? 20 : 9, unit: '°',
     ideal_min: null, ideal_max: 4, a: 4, b: 18, score: steep ? 0 : 0.64, limiting: steep, status: 'high' };
-  const tier = basic ? 'basic' : 'detailed';
-  const tier_label = basic ? 'Basic estimate (SoilGrids only, micronutrients not checked)' : 'Detailed (backed by nearby measured samples)';
+  const tier = basic ? 'basic' : partial ? 'partial' : 'detailed';
+  const tier_label = basic ? 'Basic estimate (SoilGrids only, micronutrients not checked)' :
+    partial ? 'Partly detailed' : 'Detailed (backed by nearby measured samples)';
   const best = built ? { status: 'no_data' } : basic || steep ? { status: 'none_reach_minimum' }
     : { status: 'ok', crop: 'teff', display_name: 'Teff', score: 0.72, multiple_suited: false };
   return {
@@ -269,8 +271,8 @@ test('a plot click reveals and highlights an additional nutrient and shows its s
   await expect(box).toContainText('1.2 mg/kg');
   await expect(box).toContainText('Source: EthioSIS (IDW)');
   const panel = report(page);
-  await expect(panel.locator('.soil-score__quality')).toContainText('Detailed');
-  await expect(panel.locator('.soil-score__quality')).toHaveCSS('border-top-width', '1px');
+  await expect(panel.locator('.soil-score .score-quality')).toContainText('Detailed');
+  await expect(panel.locator('.soil-score .score-quality')).toHaveCSS('border-top-width', '1px');
   await expect(panel.locator('.soil-score .quality-badge')).toHaveCount(0);
   const zinc = panel.locator('[data-layer-reading="es_zn"]');
   await expect(panel.locator('.more-factors')).toHaveAttribute('open', '');
@@ -321,6 +323,52 @@ test('shows a dismissible warning every time chickpea becomes the selected crop'
   await expect(warning).toBeHidden();
   await page.goto('/viability?crop=chickpea');
   await expect(warning).toBeVisible();
+});
+
+test('score explanations work with mouse and keyboard and all viability tiers share the divider style', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/explorer?lon=39&lat=9&z=8');
+  const soilHelp = page.getByRole('button', { name: 'About the overall soil score' });
+  const explanation = page.getByRole('region', { name: 'About the overall soil score' });
+  const method = explanation.getByRole('link', { name: 'Methodology (coming soon)' });
+  await expect(soilHelp).toHaveAttribute('aria-expanded', 'false');
+  await soilHelp.hover();
+  await expect(explanation).toContainText('Rainfall variability can lower the score.');
+  await method.hover();
+  await expect(explanation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(explanation).toBeHidden();
+  await soilHelp.press('Enter');
+  await expect(method).toHaveAttribute('href', '/methodology');
+  await expect(method).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Tab');
+  await expect(method).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/explorer\?/);
+  await page.keyboard.press('Escape');
+  await expect(soilHelp).toBeFocused();
+  await expect(explanation).toBeHidden();
+
+  await page.getByRole('link', { name: 'Crop viability mapper' }).click();
+  const quality = report(page).locator('.viability-score > .score-quality');
+  const qualityHelp = quality.getByRole('button', { name: 'About data quality' });
+  await expect(quality).toHaveAttribute('data-tier', 'detailed');
+  await expect(quality.getByRole('paragraph').first()).toHaveText('Detailed (backed by nearby measured samples)');
+  await expect(quality).toHaveCSS('border-top-width', '1px');
+  await expect(quality).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await qualityHelp.click();
+  const qualityExplanation = quality.getByRole('region', { name: 'About data quality' });
+  await expect(qualityExplanation).toContainText('Basic uses SoilGrids alone');
+  await expect(qualityExplanation.getByRole('link', { name: 'Methodology (coming soon)' })).toHaveAttribute('href', '/methodology');
+  await report(page).getByRole('heading', { name: 'Score', exact: true }).click();
+  await expect(qualityExplanation).toBeHidden();
+
+  await enter(page, '45, 9');
+  await expect(quality).toHaveAttribute('data-tier', 'partial');
+  await expect(quality.getByText('Partly detailed', { exact: true })).toBeVisible();
+  await enter(page, '41, 9');
+  await expect(quality).toHaveAttribute('data-tier', 'basic');
+  await expect(quality.getByText(/^Basic estimate/)).toBeVisible();
 });
 
 test('live v2 stack, raster tiles, road byte ranges and layer switching', async ({ page }) => {
