@@ -234,7 +234,8 @@ export function App() {
       </div>
       {mode === 'viability' && data && crop && <CropMethod crop={crop} crops={data.crops.crops} disclaimer={data.meta.disclaimer} choose={changeCrop} />}
       {mode === 'viability' && crop?.id === 'chickpea' && <ChickpeaWarning />}
-      <ReportPane mode={mode} heading={heading} peek={peek} focus={focus} footer={mode === 'viability' && state.kind === 'ready' &&
+      <ReportPane mode={mode} heading={heading} peek={peek} focus={focus} tutorialReport={state.kind === 'ready' ? state.report : undefined}
+        footer={mode === 'viability' && state.kind === 'ready' &&
         <button type="button" className="primary-button" onClick={() => switchTab('soil')}>{text.viability.openExplorer}</button>}>
         {state.kind === 'loading' && <Skeleton slow={state.slow} />}
         {detail ? (mode === 'soil' ?
