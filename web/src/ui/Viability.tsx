@@ -1,11 +1,12 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isNumber } from '../api/client';
 import type { Crop, Factor, LocatedReport, Ramp } from '../api/client';
 import { confirmed, listSeasons, measurement, numeric, scoreClass, scoreNumber } from '../format';
 import { text } from '../text';
 import { TerrainValues } from './PlotReport';
-import { Badge, Icon, InfoChip, NoData, Note, RangeBar, ScoreBar, ScoreMark } from './shared';
+import { ScoreQuality } from './ScoreHelp';
+import { Icon, InfoChip, NoData, Note, RangeBar, ScoreBar, ScoreMark } from './shared';
 
 export function CropMethod({ crop, crops, disclaimer, choose }: { crop: Crop; crops: Crop[]; disclaimer: string; choose: (id: string) => void }) {
   const id = useId();
@@ -42,6 +43,27 @@ export function CropChips({ crop }: { crop: Crop }) {
     </InfoChip>
     <InfoChip label={text.viability.hardLimits}>{text.viability.hardLimitsInfo}</InfoChip>
   </div>;
+}
+
+export function ChickpeaWarning() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  const description = useId();
+  const warning = text.viability.chickpeaWarning;
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return <dialog className="about-dialog chickpea-warning" ref={dialog} aria-labelledby={title} aria-describedby={description}>
+    <div className="about-dialog__body">
+      <header><h2 id={title}>{warning.title}</h2></header>
+      <p id={description}>{warning.message}</p>
+      <form method="dialog"><button className="primary-button" type="submit">{warning.confirm}</button></form>
+    </div>
+  </dialog>;
 }
 
 export function required(factor: Factor) {
@@ -93,10 +115,10 @@ function FactorDetail({ factor, ramp, cutoffs }: { factor: Factor } & Scaled) {
   </div>;
 }
 
-function FactorGroup({ title, initialOpen, children }: { title: string; initialOpen?: boolean; children: ReactNode }) {
+function FactorGroup({ title, initialOpen, tourTarget, children }: { title: string; initialOpen?: boolean; tourTarget?: 'terrain'; children: ReactNode }) {
   const [open, setOpen] = useState(Boolean(initialOpen));
   return <details className="factor-group" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{title}<Icon name="chevron" /></summary>
+    <summary data-tour-target={tourTarget}>{title}<Icon name="chevron" /></summary>
     <div className="factor-group__content">{children}</div>
   </details>;
 }
@@ -127,10 +149,10 @@ export function ViabilityReport({ report, ramp, cutoffs, refresh }: {
           <div><h3 className="score-class">{scoreClass(score, cutoffs)} viability</h3>
             <span className="visually-hidden">{scoreNumber(score)} / 100</span>
             {reason && <p className="muted">{reason}</p>}
-            <Badge tier={selected.tier} label={selected.tier_label} />
           </div>
         </div>
         {detail && <FactorDetail factor={detail} ramp={ramp} cutoffs={cutoffs} />}
+        <ScoreQuality tier={selected.tier} label={selected.tier_label} explain />
       </section>
       <div className="score-footnotes small muted">
         {confirmed(detail?.value_source) && <p>{text.viability.source} {detail.value_source}{detail.resolution && ` · ${detail.resolution}`}</p>}
@@ -143,7 +165,7 @@ export function ViabilityReport({ report, ramp, cutoffs, refresh }: {
         </FactorGroup>
         {Object.entries(text.group).map(([group, label]) => {
           const rows = factors.filter(row => row.group === group).sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity));
-          return <FactorGroup title={label} key={group}>
+          return <FactorGroup title={label} key={group} tourTarget={group === 'terrain' ? 'terrain' : undefined}>
             {group === 'terrain' && <TerrainValues terrain={report.terrain} exactOnly refresh={refresh} />}
             {rows.length ? <ul>{rows.map((factor, i) => <FactorRow key={factor.id ?? i} factor={factor} ramp={ramp} cutoffs={cutoffs} />)}</ul> : <NoData />}
           </FactorGroup>;

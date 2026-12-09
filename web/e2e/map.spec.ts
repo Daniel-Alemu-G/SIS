@@ -4,16 +4,18 @@ import type { Page } from '@playwright/test';
 const crops = [
   { id: 'teff', index: 1, display_name: 'Teff', scientific_name: 'Eragrostis tef', seasons: ['kiremt'], layer_id: 'viability_teff' },
   { id: 'wheat', index: 2, display_name: 'Wheat', scientific_name: 'Triticum aestivum', seasons: ['belg', 'kiremt'], layer_id: 'viability_wheat' },
+  { id: 'chickpea', index: 6, display_name: 'Chickpea', scientific_name: 'Cicer arietinum', seasons: ['kiremt'], layer_id: 'viability_chickpea' },
 ];
 const cropLegend = { labels: ['WORST (0)', 'MODERATE (50)', 'BEST (100)'], ticks: [0, 25, 50, 75, 100] };
 const layers = [
   { id: 'soil_score_overall', category: 'overall', label: 'Overall soil quality' },
   { id: 'sg_n', category: 'nutrient', label: 'Nitrogen', unit: 'mg/kg', display: { unit: '%', scale: 0.0001 } },
+  { id: 'es_zn', category: 'nutrient', label: 'Zinc', unit: 'mg/kg' },
   { id: 'es_si', category: 'nutrient', label: 'Silicon', unit: 'TBD' },
   { id: 'drought_risk', category: 'drought', label: 'Drought risk' },
-  ...['belg', 'kiremt', 'bega'].map(season => ({ id: `rainfall_${season}`, category: 'rainfall', label: `Rainfall ${season}`, season, unit: 'mm' })),
+  ...['belg', 'kiremt', 'bega'].map(season => ({ id: `rainfall_${season}`, band: `${season}_mean_mm`, category: 'rainfall', label: `Rainfall ${season}`, season, unit: 'mm' })),
   ...crops.map(crop => ({ id: crop.layer_id, category: 'viability', label: `${crop.display_name} viability`, legend: cropLegend })),
-].map(row => ({ available: true, min: 0, max: 1, ramp: 'score', ...row }));
+].map(row => ({ available: true, min: 0, max: 1, ramp: 'score', band: row.id, ...row }));
 const meta = {
   stack_version: 2, bounds: [33, 4, 47, 14],
   display_assets: { regions: '/assets/v2/regions.geojson', woredas: '/assets/v2/woredas.geojson' },
@@ -35,6 +37,7 @@ function point(url: URL) {
   const crop = url.searchParams.get('crop') ?? 'teff';
   const built = lon === 40;
   const basic = lon === 41;
+  const partial = lon === 45;
   const steep = lon === 43;
   const border = 0.004;
   const factor = {
@@ -43,8 +46,9 @@ function point(url: URL) {
   };
   const slope = { id: 'slope', name: 'Slope', group: 'terrain', value: steep ? 20 : 9, unit: '°',
     ideal_min: null, ideal_max: 4, a: 4, b: 18, score: steep ? 0 : 0.64, limiting: steep, status: 'high' };
-  const tier = basic ? 'basic' : 'detailed';
-  const tier_label = basic ? 'Basic estimate (SoilGrids only, micronutrients not checked)' : 'Detailed (backed by nearby measured samples)';
+  const tier = basic ? 'basic' : partial ? 'partial' : 'detailed';
+  const tier_label = basic ? 'Basic estimate (SoilGrids only, micronutrients not checked)' :
+    partial ? 'Partly detailed' : 'Detailed (backed by nearby measured samples)';
   const best = built ? { status: 'no_data' } : basic || steep ? { status: 'none_reach_minimum' }
     : { status: 'ok', crop: 'teff', display_name: 'Teff', score: 0.72, multiple_suited: false };
   return {
@@ -52,12 +56,13 @@ function point(url: URL) {
       bbox: [lon - border, lat - border, lon + border, lat + border], resolution: 'nominal 1 km' },
     location: { woreda: { name: "Ada'a", pcode: 'ET1' }, region: { name: 'Oromia' } },
     landcover: { label: built ? 'Built-up' : 'Cropland' },
-    rainfall: { belg: { mean_mm: 213 }, kiremt: { mean_mm: 638 }, bega: { mean_mm: 92 }, drought_risk: 0.52, main_season: 'kiremt' },
+    rainfall: { belg: { mean_mm: 213 }, kiremt: { mean_mm: 638 }, bega: { mean_mm: 92 }, drought_risk: 0.52, main_season: 'kiremt', source: 'CHIRPS' },
     soil: {
-      overall_score: 0.72, drought_penalty: 0.04, quality: { tier, tier_label, limiting_factors: [{ text: 'acidic pH' }] },
-      nutrients: [{ id: 'nitrogen', name: 'Nitrogen (total)', value: 1200, unit: 'mg/kg', display_value: 0.12, display_unit: '%',
+      overall_score: 0.72, drought_penalty: 0.04, quality: { tier, tier_label, limiting_factors: [{ text: 'acidic pH' }],
+        factors: [{ id: 'zinc', band: 'es_zn', name: 'Zinc', value: basic ? null : 1.2, unit: 'mg/kg', source: 'EthioSIS (IDW)', tier: 'detailed' }] },
+      nutrients: [{ id: 'nitrogen', band: 'sg_n', name: 'Nitrogen (total)', value: 1200, unit: 'mg/kg', display_value: 0.12, display_unit: '%',
         display_a: 0.05, display_ideal_min: 0.25, status: 'low', source: 'SoilGrids' },
-      { id: 'potassium', name: 'Potassium', display_value: null, display_unit: 'mg/kg' }],
+      { id: 'potassium', band: 'es_k', name: 'Potassium', display_value: null, display_unit: 'mg/kg' }],
     },
     viability: {
       status: built ? 'excluded_land_cover' : 'ok', all: [{ crop: 'teff', display_name: 'Teff', score: built ? null : basic || steep ? 0 : 0.72 }], best,
@@ -77,8 +82,15 @@ function point(url: URL) {
   };
 }
 
-async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise<void> } = {}) {
+async function markTutorialsSeen(page: Page) {
+  await page.addInitScript(() => {
+    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v1:${mode}`, 'done');
+  });
+}
+
+async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise<void>; firstVisit?: boolean } = {}) {
   const calls: URL[] = [];
+  if (!options.firstVisit) await markTutorialsSeen(page);
   await page.route('https://tiles.openfreemap.org/**', route => route.abort());
   await page.route('**/tiles/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: testTile }));
   await page.route('**/assets/v2/*.geojson', route => route.fulfill({ json: { type: 'FeatureCollection', features: [] } }));
@@ -118,6 +130,74 @@ async function enter(page: Page, text: string) {
   await search(page).fill(text);
   await search(page).press('Enter');
 }
+
+async function expectSpotlight(page: Page, key: string, arrow: 'right' | 'bottom') {
+  const highlight = page.locator('.tour-spotlight');
+  await expect(highlight).toBeVisible();
+  await expect(page.locator('.tour-card')).toHaveAttribute('data-arrow', arrow);
+  const spot = await highlight.boundingBox();
+  const target = await page.locator(`[data-tour-target="${key}"]`).boundingBox();
+  if (!spot || !target) throw new Error('Expected a spotlight over the tutorial target');
+  expect(spot.x).toBeLessThanOrEqual(target.x + 1);
+  expect(spot.y).toBeLessThanOrEqual(target.y + 1);
+  expect(spot.x + spot.width).toBeGreaterThanOrEqual(target.x + target.width - 1);
+  expect(spot.y + spot.height).toBeGreaterThanOrEqual(target.y + target.height - 1);
+}
+
+test('first visits teach the two Plot explorer steps and the separate Terrain step', async ({ page }) => {
+  await fixture(page, { firstVisit: true });
+  await page.goto('/explorer');
+  const explorer = page.getByRole('dialog', { name: 'Plot explorer tutorial' });
+  await expect(report(page).getByText(/Select a plot to see/)).toBeVisible();
+  await expect(explorer).toHaveCount(0);
+  await enter(page, '39, 9');
+  await expect(explorer.getByText('Step 1 of 2')).toBeVisible();
+  await expect(explorer.getByText(/Select Show all factors/)).toBeVisible();
+  await expect(explorer.getByRole('button', { name: 'Next' })).toBeFocused();
+  await expectSpotlight(page, 'moreFactors', 'right');
+  await page.keyboard.press('Enter');
+  await expect(explorer.getByText('Step 2 of 2')).toBeVisible();
+  await expect(explorer.getByText(/coefficient of variation.*main rainy season.*15 years/)).toBeVisible();
+  await expectSpotlight(page, 'climate', 'right');
+  await explorer.getByRole('button', { name: 'Finish' }).click();
+  await expect(explorer).toBeHidden();
+  await report(page).getByText('Show all factors', { exact: true }).click();
+  await expect(report(page).locator('.more-factors')).toHaveAttribute('open', '');
+
+  await page.reload();
+  await expect(report(page).getByText('Good · 72 / 100')).toBeVisible();
+  await expect(explorer).toHaveCount(0);
+  await page.getByRole('link', { name: 'Crop viability mapper' }).click();
+  const viability = page.getByRole('dialog', { name: 'Crop viability mapper tutorial' });
+  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(viability.getByText(/Scroll down the Score panel.*Terrain/)).toBeVisible();
+  await expectSpotlight(page, 'terrain', 'right');
+  await viability.getByRole('button', { name: 'Finish' }).click();
+  await expect(viability).toBeHidden();
+  await report(page).getByText('Terrain', { exact: true }).click();
+  await expect(report(page).locator('details[open]').filter({ has: page.locator('[data-tour-target="terrain"]') })).toBeVisible();
+});
+
+test('waits for the chickpea warning on mobile and remembers skipping the tutorial', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 });
+  await fixture(page, { firstVisit: true });
+  await page.goto('/viability?crop=chickpea&lon=39&lat=9&z=8');
+  const viability = page.getByRole('dialog', { name: 'Crop viability mapper tutorial' });
+  const warning = page.getByRole('dialog', { name: 'Chickpea: work in progress' });
+  await expect(warning).toBeVisible();
+  await expect(viability).toHaveCount(0);
+  await warning.getByRole('button', { name: 'Got it' }).click();
+  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(page.locator('.score-panel')).toHaveAttribute('data-expanded', 'true');
+  await expectSpotlight(page, 'terrain', 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(viability).toBeHidden();
+
+  await page.goto('/viability?lon=39&lat=9&z=8');
+  await expect(page.locator('.report-peek')).toContainText('Very low viability');
+  await expect(viability).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Score', exact: true })).toHaveAttribute('aria-expanded', 'false');
+});
 
 test('keeps the map, camera and plot when switching modes; supports crop changes and history', async ({ page }) => {
   const requests = await fixture(page);
@@ -252,9 +332,148 @@ test('a map click fills the soil report from one response; unsupported layers an
   expect(new URL(page.url()).searchParams.get('lon')).toBe('39');
 });
 
+test('a plot click reveals and highlights an additional nutrient and shows its source on the map', async ({ page }) => {
+  const requests = await fixture(page);
+  await page.setViewportSize({ width: 1280, height: 680 });
+  await page.goto('/explorer?cx=39&cy=9&z=8&layer=es_zn');
+  await expect(page).toHaveTitle('Crop Viability Information System');
+  await expect(page.getByRole('heading', { name: 'Crop Viability Information System' })).toBeVisible();
+  await expect(page.locator('.brand__map')).toHaveAttribute('src', '/ethiopia.svg');
+  const canvas = page.locator('.maplibregl-canvas');
+  await canvas.click();
+  const box = page.getByRole('status', { name: 'Selected layer reading' });
+  await expect(box).toContainText('Zinc');
+  await expect(box).toContainText('1.2 mg/kg');
+  await expect(box).toContainText('Source: EthioSIS (IDW)');
+  const panel = report(page);
+  await expect(panel.locator('.soil-score .score-quality')).toContainText('Detailed');
+  await expect(panel.locator('.soil-score .score-quality')).toHaveCSS('border-top-width', '1px');
+  await expect(panel.locator('.soil-score .quality-badge')).toHaveCount(0);
+  const zinc = panel.locator('[data-layer-reading="es_zn"]');
+  await expect(panel.locator('.more-factors')).toHaveAttribute('open', '');
+  await expect(zinc).toHaveClass(/report-reading--highlight/);
+  await expect(zinc).toBeInViewport();
+  expect(await panel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(zinc).not.toHaveClass(/report-reading--highlight/);
+  await canvas.click();
+  await expect(zinc).toHaveClass(/report-reading--highlight/);
+  expect(requests).toHaveLength(1); // The exact same plot still reuses its report.
+  await page.getByRole('radio', { name: 'Overall Soil quality' }).click();
+  await expect(box).toBeHidden();
+});
+
+test('opens the mobile report sheet and highlights the selected rainfall season', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 });
+  await fixture(page);
+  await page.goto('/explorer?cx=39&cy=9&z=8&layer=rainfall_bega');
+  const button = page.getByRole('button', { name: 'Selected plot' });
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('.maplibregl-canvas').click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const season = report(page).locator('[data-layer-reading="rainfall:bega"]');
+  await expect(season).toHaveClass(/report-reading--highlight/);
+  await expect(season).toContainText('90 mm');
+  await expect(season).toBeInViewport();
+  const box = page.getByRole('status', { name: 'Selected layer reading' });
+  await expect(box).toContainText('90 mm');
+  await expect(box).toContainText('Source: CHIRPS');
+});
+
+test('centres the crop panel and raises the score panel without moving the mobile drawers', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/viability');
+  const selector = page.getByLabel('Select a Crop');
+  await expect(selector).toBeVisible();
+
+  for (const height of [720, 925]) {
+    await page.setViewportSize({ width: 1280, height });
+    const map = await page.locator('.map-shell').boundingBox();
+    const crop = await page.locator('.method-panel').boundingBox();
+    const score = await page.locator('.score-panel').boundingBox();
+    if (!map || !crop || !score) throw new Error('Expected all desktop panels to be visible');
+    expect(crop.y + crop.height / 2).toBeCloseTo(map.y + map.height / 2, 0);
+    expect(score.y - map.y).toBeCloseTo(map.height * 0.04, 0);
+  }
+
+  await page.setViewportSize({ width: 375, height: 820 });
+  await expect(selector).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Crop and method' })).toBeInViewport();
+  const score = await page.locator('.score-panel').boundingBox();
+  if (!score) throw new Error('Expected the mobile score drawer to be visible');
+  expect(score.y + score.height).toBeCloseTo(820, 0);
+});
+
+test('shows a dismissible warning every time chickpea becomes the selected crop', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/viability?lon=39&lat=9&z=8');
+  const select = page.getByLabel('Select a Crop');
+  const warning = page.getByRole('dialog', { name: 'Chickpea: work in progress' });
+  await expect(warning).toBeHidden();
+  await select.selectOption('chickpea');
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Got it' }).click();
+  await expect(warning).toBeHidden();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(warning).toBeHidden();
+  await select.selectOption('wheat');
+  await select.selectOption('chickpea');
+  await expect(warning).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(warning).toBeHidden();
+  await page.goto('/viability?crop=chickpea');
+  await expect(warning).toBeVisible();
+});
+
+test('score explanations work with mouse and keyboard and all viability tiers share the divider style', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/explorer?lon=39&lat=9&z=8');
+  const soilHelp = page.getByRole('button', { name: 'About the overall soil score' });
+  const explanation = page.getByRole('region', { name: 'About the overall soil score' });
+  const method = explanation.getByRole('link', { name: 'Methodology (coming soon)' });
+  await expect(soilHelp).toHaveAttribute('aria-expanded', 'false');
+  await soilHelp.hover();
+  await expect(explanation).toContainText('Rainfall variability can lower the score.');
+  await method.hover();
+  await expect(explanation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(explanation).toBeHidden();
+  await soilHelp.press('Enter');
+  await expect(method).toHaveAttribute('href', '/methodology');
+  await expect(method).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Tab');
+  await expect(method).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/explorer\?/);
+  await page.keyboard.press('Escape');
+  await expect(soilHelp).toBeFocused();
+  await expect(explanation).toBeHidden();
+
+  await page.getByRole('link', { name: 'Crop viability mapper' }).click();
+  const quality = report(page).locator('.viability-score > .score-quality');
+  const qualityHelp = quality.getByRole('button', { name: 'About data quality' });
+  await expect(quality).toHaveAttribute('data-tier', 'detailed');
+  await expect(quality.getByRole('paragraph').first()).toHaveText('Detailed (backed by nearby measured samples)');
+  await expect(quality).toHaveCSS('border-top-width', '1px');
+  await expect(quality).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await qualityHelp.click();
+  const qualityExplanation = quality.getByRole('region', { name: 'About data quality' });
+  await expect(qualityExplanation).toContainText('Basic uses SoilGrids alone');
+  await expect(qualityExplanation.getByRole('link', { name: 'Methodology (coming soon)' })).toHaveAttribute('href', '/methodology');
+  await report(page).getByRole('heading', { name: 'Score', exact: true }).click();
+  await expect(qualityExplanation).toBeHidden();
+
+  await enter(page, '45, 9');
+  await expect(quality).toHaveAttribute('data-tier', 'partial');
+  await expect(quality.getByText('Partly detailed', { exact: true })).toBeVisible();
+  await enter(page, '41, 9');
+  await expect(quality).toHaveAttribute('data-tier', 'basic');
+  await expect(quality.getByText(/^Basic estimate/)).toBeVisible();
+});
+
 test('live v2 stack, raster tiles, road byte ranges and layer switching', async ({ page }) => {
   test.skip(process.env.SOIL_LIVE !== '1', 'requires the running Django and Node asset services');
   test.setTimeout(60_000);
+  await markTutorialsSeen(page);
   const tile = page.waitForResponse(response => /\/tiles\/v\d+\/soil_score_overall\//.test(response.url()) && response.status() === 200);
   await page.goto('/explorer?lon=38.995833&lat=8.620833&z=8');
   await tile;
@@ -264,6 +483,9 @@ test('live v2 stack, raster tiles, road byte ranges and layer switching', async 
   await page.getByRole('button', { name: 'Roads', exact: true }).click();
   await roads;
   await expect(page.getByRole('radio', { name: 'Overall Soil quality' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: 'Select Nutrient' }).click();
+  await page.getByRole('button', { name: /^Zinc/ }).click();
+  await expect(page.getByRole('status', { name: 'Selected layer reading' })).toContainText('Source: EthioSIS estimate (IDW)');
   await page.getByRole('link', { name: 'Crop viability mapper' }).click();
   await expect(report(page).getByText('Key Site Constraints')).toBeVisible();
 });

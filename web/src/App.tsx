@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import { getDisplayData, isBounds, isNumber } from './api/client';
 import type { DisplayData, LocatedReport, Mode, Point } from './api/client';
 import { scoreClass, scoreNumber } from './format';
+import { selectedLayerReading } from './layerReading';
 import { MapView } from './map/MapView';
 import type { MapController } from './map/MapView';
 import { readRoute, routeUrl, samePoint, SOIL_LAYER, withinBounds } from './state/navigation';
@@ -14,11 +15,12 @@ import { text } from './text';
 import { Attribution, ExplorerToolbar, Legend, soilLayers } from './ui/MapDecor';
 import { PlotReport } from './ui/PlotReport';
 import { ReportPane } from './ui/ReportPane';
+import type { ReportFocus } from './ui/ReportPane';
 import { SearchBox } from './ui/SearchBox';
 import { EmptyState, Icon, RequestError, Skeleton } from './ui/shared';
-import { CropChips, CropMethod, ViabilityReport } from './ui/Viability';
+import { ChickpeaWarning, CropChips, CropMethod, ViabilityReport } from './ui/Viability';
 
-type Candidate = { point: Point; attempt: number; move: boolean };
+type Candidate = { point: Point; attempt: number; move: boolean; layerId?: string };
 
 export function App() {
   const location = useLocation();
@@ -35,6 +37,7 @@ export function App() {
   const [pending, setPending] = useState<Candidate>();
   const current = useRef<Candidate | undefined>(undefined);
   const serial = useRef(0);
+  const [readingFocus, setReadingFocus] = useState<ReportFocus>();
   const [lastCell, setLastCell] = useState<{ point: Point; cell: LocatedReport['cell'] }>();
   const [roads, setRoads] = useState(false);
   const [hadPlot, setHadPlot] = useState(false);
@@ -86,6 +89,7 @@ export function App() {
     seen.current = location.key;
     if (action === 'POP') {
       cancelPending();
+      setReadingFocus(undefined);
       const restored = latest.current.route;
       const plot = restored.plot;
       controller.current?.restore(restored.camera, plot && bounds && withinBounds(plot, bounds) ? plot : undefined);
@@ -107,7 +111,8 @@ export function App() {
       toast(move ? text.map.outsideSearch : text.map.outsideMap);
       return;
     }
-    const next = { point, move, attempt: ++serial.current };
+    setReadingFocus(undefined);
+    const next = { point, move, attempt: ++serial.current, layerId: mode === 'soil' ? soilLayer?.id : undefined };
     current.current = next;
     setPending(next);
   }
@@ -120,6 +125,10 @@ export function App() {
     setLastCell(old => samePoint(old?.point, target.point) && old?.cell.id === report.cell.id ? old : { point: target.point, cell: report.cell });
     setHadPlot(true);
     if (attempt && target.attempt === attempt.attempt) {
+      if (active.mode === 'soil' && attempt.layerId === soilLayer?.id) {
+        const reading = selectedLayerReading(report, soilLayer);
+        if (reading) setReadingFocus({ readingKey: reading.key, attempt: attempt.attempt });
+      }
       cancelPending();
       write({ ...active, plot: target.point, camera: controller.current?.camera() ?? active.camera });
       if (attempt.move) controller.current?.fly(target.point);
@@ -144,6 +153,7 @@ export function App() {
 
   function changeRaster(id: string) {
     const active = latest.current.route;
+    if (soilLayer?.id !== id) setReadingFocus(undefined);
     write({ ...active, layer: id, camera: controller.current?.camera() ?? active.camera });
   }
 
@@ -161,6 +171,7 @@ export function App() {
 
   function switchTab(nextMode: Mode, nextCrop?: string, national?: boolean) {
     cancelPending();
+    setReadingFocus(undefined);
     const active = latest.current.route;
     write(tabRoute(nextMode, active, controller.current?.camera() ?? active.camera, nextCrop));
     if (national) window.requestAnimationFrame(() => controller.current?.fit());
@@ -176,6 +187,8 @@ export function App() {
   const empty = mode === 'soil' ? text.plot.empty : text.viability.empty;
   const state = report.state;
   const detail = state.kind === 'ready' ? state.report : state.kind === 'loading' ? state.preview : undefined;
+  const reading = mode === 'soil' && detail ? selectedLayerReading(detail, soilLayer) : undefined;
+  const focus = state.kind === 'ready' && reading?.key === readingFocus?.readingKey ? readingFocus : undefined;
   const score = mode === 'soil' ? detail?.soil?.overall_score : detail?.viability?.selected?.score;
   const peek = isNumber(score) ? <p className="peek-score"><b>{scoreNumber(score)}</b> <span>{scoreClass(score, cutoffs)}{mode === 'viability' ? ' viability' : ''} · {scoreNumber(score)} / 100</span></p>
     : state.kind === 'error' ? <RequestError detail={state.message} retry={report.retry} />
@@ -184,7 +197,7 @@ export function App() {
 
   return <div className="application">
     <header className="site-header">
-      <div className="brand"><img className="brand__logo" src="/soil.svg" alt="" /><h1>{text.title}</h1></div>
+      <div className="brand"><img className="brand__map" src="/ethiopia.svg" alt="" /><h1>{text.title}</h1></div>
       <SearchBox bounds={bounds} onPoint={point => inspect(point, true)} onOutside={() => {
         cancelPending(); toast(text.map.outsideSearch);
       }} onWoreda={woreda => {
@@ -203,6 +216,7 @@ export function App() {
           roads={roads} controller={controller} onClick={point => inspect(point, false)}
           onMove={camera => write({ ...latest.current.route, camera }, true)} />}
         {mode === 'soil' && <ExplorerToolbar layers={layers} active={soilLayer} onLayer={changeRaster} roads={roads}
+          reading={state.kind === 'ready' ? reading : undefined}
           onRoads={() => setRoads(value => !value)} hasRoads={Boolean(data?.meta.display_assets?.roads)} hint={!hadPlot && !selected} />}
         {mode === 'viability' && crop && <CropChips crop={crop} />}
         {!data && <div className="boot-notice">{bootError
@@ -219,12 +233,14 @@ export function App() {
         <div className="map-toast" role="status" aria-live="polite">{notice && <span>{notice}</span>}</div>
       </div>
       {mode === 'viability' && data && crop && <CropMethod crop={crop} crops={data.crops.crops} disclaimer={data.meta.disclaimer} choose={changeCrop} />}
-      <ReportPane mode={mode} heading={heading} peek={peek} footer={mode === 'viability' && state.kind === 'ready' &&
+      {mode === 'viability' && crop?.id === 'chickpea' && <ChickpeaWarning />}
+      <ReportPane mode={mode} heading={heading} peek={peek} focus={focus} tutorialReport={state.kind === 'ready' ? state.report : undefined}
+        footer={mode === 'viability' && state.kind === 'ready' &&
         <button type="button" className="primary-button" onClick={() => switchTab('soil')}>{text.viability.openExplorer}</button>}>
         {state.kind === 'loading' && <Skeleton slow={state.slow} />}
         {detail ? (mode === 'soil' ?
           <PlotReport report={detail} ramp={scoreRamp} cutoffs={cutoffs} minimum={data?.meta.scoring.best_crop_min_score}
-            refresh={state.kind === 'loading'} showCrop={id => switchTab('viability', id, true)} /> :
+            refresh={state.kind === 'loading'} reading={reading} showCrop={id => switchTab('viability', id, true)} /> :
           <ViabilityReport report={detail} ramp={scoreRamp} cutoffs={cutoffs} refresh={state.kind === 'loading'} />)
           : <>
             <header className="report-heading"><h2>{heading}</h2></header>

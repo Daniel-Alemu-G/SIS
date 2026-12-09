@@ -1,6 +1,36 @@
 export const text = {
-  title: 'Soil Information System',
+  title: 'Crop Viability Information System',
   tabs: { soil: 'Plot explorer', viability: 'Crop viability mapper' },
+  tutorial: {
+    name: (screen: string) => `${screen} tutorial`,
+    progress: (step: number, total: number) => `Step ${step} of ${total}`,
+    next: 'Next', finish: 'Finish', skip: 'Skip tutorial',
+    steps: {
+      moreFactors: {
+        heading: 'See all soil factors',
+        description: 'Select Show all factors to see more soil readings, including texture and any available micronutrient data.',
+      },
+      climate: {
+        heading: 'Read rainfall and drought risk',
+        description: 'The bars show average rainfall for Belg, Kiremt, and Bega. Drought risk uses the coefficient of variation (standard deviation divided by the mean) of the main rainy season’s rainfall totals over 15 years.',
+      },
+      terrain: {
+        heading: 'Explore the factors behind the score',
+        description: 'Scroll down the Score panel for more factor groups. Select a collapsed group, such as Terrain, to see its readings and how they affect the crop’s score.',
+      },
+    },
+  },
+  scoreHelp: {
+    methodologyLink: 'Methodology (coming soon)',
+    overall: {
+      label: 'About the overall soil score',
+      description: 'This 0–100 score combines soil-condition ratings from SoilGrids and nearby EthioSIS samples where available. Rainfall variability can lower the score.',
+    },
+    dataQuality: {
+      label: 'About data quality',
+      description: 'This label shows how much support the estimate has from nearby EthioSIS field samples. Basic uses SoilGrids alone; partly detailed and detailed indicate increasing sample support.',
+    },
+  },
   search: {
     label: 'Search for a woreda, administrative centre or coordinates',
     placeholder: 'Search Woreda, Town Or Coordinates (Lon, Lat)',
@@ -13,6 +43,7 @@ export const text = {
     label: 'Map of Ethiopia', toolbar: 'Map layers', rasterLayers: 'Raster layers', layerLegend: 'Map legend',
     overall: 'Overall Soil quality', nutrient: 'Select Nutrient', rainfall: 'Rainfall', drought: 'Drought', roads: 'Roads',
     rainfallSeason: 'Rainfall season', nutrients: 'Nutrient and soil-property layers',
+    selectedReading: 'Selected layer reading', readingSource: 'Source:', noReadingSource: 'Not reported',
     hint: 'Click anywhere on the map to inspect a plot',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', loading: 'Loading map layer…',
     tileError: 'Some map tiles could not load.', roadsError: 'The roads overlay could not load.',
@@ -34,7 +65,7 @@ export const text = {
     noLimit: 'No major limiting factor.', limiting: (factors: string) => `Held back by ${factors}.`,
     variability: (percent: number) => `Rainfall variability lowered this score by ${percent}%.`,
     approxLocation: 'Administrative location estimated from the centre of the 1 km cell.',
-    rain: 'Seasonal rainfall', drought: 'Drought risk',
+    rain: 'Seasonal rainfall', drought: 'Drought risk', derivedFrom: (source: string) => `Derived from ${source}`,
     rainVariability: (season: string) => `rainfall variability measured in ${season}`,
     road: 'Road accessibility', nearestRoad: 'Nearest road', mainRoad: 'Nearest main road', centre: 'Nearest administrative centre',
     roadHeadline: (distance: string, description: string) => `${distance} to ${description}`,
@@ -64,6 +95,11 @@ export const text = {
     excluded: 'This land cover is not scored for crop viability.', unknownCover: 'Unknown land cover',
     missing: 'Crop viability cannot be scored here because a required reading is missing.',
     openExplorer: 'Open this plot in explorer',
+    chickpeaWarning: {
+      title: 'Chickpea: work in progress',
+      message: 'Chickpea viability estimates are still being developed. Interpret these results with caution.',
+      confirm: 'Got it',
+    },
   },
   classes: ['Very low', 'Low', 'Moderate', 'Good', 'Excellent'],
   droughtClasses: ['Very low', 'Low', 'Moderate', 'High', 'Very high'],

@@ -15,6 +15,12 @@ export const numeric = (value: number) => numbers.format(value);
 export const measurement = (value: number | null | undefined, unit?: string | null) =>
   isNumber(value) ? [numeric(value), unit].filter(Boolean).join(' ') : `– ${text.states.noData}`;
 
+export const rainfallAmount = (millimetres?: number | null) =>
+  isNumber(millimetres) ? `${Math.round(millimetres / 10) * 10} mm` : measurement(null);
+
+export const droughtLevel = (risk?: number | null) =>
+  isNumber(risk) ? Math.max(1, Math.min(5, Math.ceil(risk * 5))) : undefined;
+
 export function coordinates({ lon, lat }: Point) {
   return `${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`;
 }
