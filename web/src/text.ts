@@ -1,5 +1,5 @@
 export const text = {
-  title: 'Soil Information System',
+  title: 'Crop Viability Information System',
   tabs: { soil: 'Plot explorer', viability: 'Crop viability mapper' },
   search: {
     label: 'Search for a woreda, administrative centre or coordinates',
@@ -13,6 +13,7 @@ export const text = {
     label: 'Map of Ethiopia', toolbar: 'Map layers', rasterLayers: 'Raster layers', layerLegend: 'Map legend',
     overall: 'Overall Soil quality', nutrient: 'Select Nutrient', rainfall: 'Rainfall', drought: 'Drought', roads: 'Roads',
     rainfallSeason: 'Rainfall season', nutrients: 'Nutrient and soil-property layers',
+    selectedReading: 'Selected layer reading', readingSource: 'Source:', noReadingSource: 'Not reported',
     hint: 'Click anywhere on the map to inspect a plot',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', loading: 'Loading map layer…',
     tileError: 'Some map tiles could not load.', roadsError: 'The roads overlay could not load.',
@@ -34,7 +35,7 @@ export const text = {
     noLimit: 'No major limiting factor.', limiting: (factors: string) => `Held back by ${factors}.`,
     variability: (percent: number) => `Rainfall variability lowered this score by ${percent}%.`,
     approxLocation: 'Administrative location estimated from the centre of the 1 km cell.',
-    rain: 'Seasonal rainfall', drought: 'Drought risk',
+    rain: 'Seasonal rainfall', drought: 'Drought risk', derivedFrom: (source: string) => `Derived from ${source}`,
     rainVariability: (season: string) => `rainfall variability measured in ${season}`,
     road: 'Road accessibility', nearestRoad: 'Nearest road', mainRoad: 'Nearest main road', centre: 'Nearest administrative centre',
     roadHeadline: (distance: string, description: string) => `${distance} to ${description}`,
@@ -64,6 +65,11 @@ export const text = {
     excluded: 'This land cover is not scored for crop viability.', unknownCover: 'Unknown land cover',
     missing: 'Crop viability cannot be scored here because a required reading is missing.',
     openExplorer: 'Open this plot in explorer',
+    chickpeaWarning: {
+      title: 'Chickpea: work in progress',
+      message: 'Chickpea viability estimates are still being developed. Interpret these results with caution.',
+      confirm: 'Got it',
+    },
   },
   classes: ['Very low', 'Low', 'Moderate', 'Good', 'Excellent'],
   droughtClasses: ['Very low', 'Low', 'Moderate', 'High', 'Very high'],

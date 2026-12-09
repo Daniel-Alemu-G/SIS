@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { isNumber } from '../api/client';
 import type { Layer, Meta, Ramp } from '../api/client';
 import { confirmed, gradient, measurement, numeric, seasons } from '../format';
+import type { LayerReading } from '../layerReading';
 import { OPENFREEMAP } from '../map/overlays';
 import { SOIL_LAYER } from '../state/navigation';
 import { text } from '../text';
@@ -15,8 +16,8 @@ export function soilLayers(layers: Layer[]) {
   ));
 }
 
-export function ExplorerToolbar({ layers, active, onLayer, roads, onRoads, hasRoads, hint }: {
-  layers: Layer[]; active?: Layer; onLayer: (id: string) => void; roads: boolean; onRoads: () => void; hasRoads: boolean; hint: boolean;
+export function ExplorerToolbar({ layers, active, onLayer, roads, onRoads, hasRoads, hint, reading }: {
+  layers: Layer[]; active?: Layer; onLayer: (id: string) => void; roads: boolean; onRoads: () => void; hasRoads: boolean; hint: boolean; reading?: LayerReading;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const nutrientButton = useRef<HTMLButtonElement>(null);
@@ -45,7 +46,7 @@ export function ExplorerToolbar({ layers, active, onLayer, roads, onRoads, hasRo
   }
 
   return <div className="explorer-tools">
-    {hint && <div className="map-hint">{text.map.hint}</div>}
+    {reading ? <LayerReadingBox reading={reading} /> : hint && <div className="map-hint">{text.map.hint}</div>}
     <div className="layer-tools" ref={root} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
     }} onKeyDown={event => { if (event.key === 'Escape' && open) { nutrientButton.current?.focus(); dismiss(); } }}>
@@ -76,6 +77,16 @@ export function ExplorerToolbar({ layers, active, onLayer, roads, onRoads, hasRo
         })}
       </div>}
     </div>
+  </div>;
+}
+
+function LayerReadingBox({ reading }: { reading: LayerReading }) {
+  return <div className="legend layer-reading-box" role="status" aria-label={text.map.selectedReading}>
+    <strong>{reading.label}</strong>
+    <p className="layer-reading-box__amount">{reading.amount}</p>
+    <p className="small muted">{text.map.readingSource} {reading.source ?? text.map.noReadingSource}
+      {reading.resolution && <> · {reading.resolution}</>}
+    </p>
   </div>;
 }
 

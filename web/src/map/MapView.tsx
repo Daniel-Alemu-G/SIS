@@ -79,6 +79,7 @@ export function MapView(props: Props) {
     canvas.setAttribute('aria-label', text.map.label);
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '220px', className: 'woreda-popup', offset: 14 });
     const marker = new maplibregl.Marker({ color: accent });
+    marker.getElement().classList.add('selected-plot-marker');
     marker.getElement().setAttribute('aria-hidden', 'true');
     marker.getElement().removeAttribute('aria-label');
     marker.getElement().removeAttribute('role');

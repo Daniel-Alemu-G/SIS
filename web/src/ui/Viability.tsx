@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isNumber } from '../api/client';
 import type { Crop, Factor, LocatedReport, Ramp } from '../api/client';
@@ -42,6 +42,27 @@ export function CropChips({ crop }: { crop: Crop }) {
     </InfoChip>
     <InfoChip label={text.viability.hardLimits}>{text.viability.hardLimitsInfo}</InfoChip>
   </div>;
+}
+
+export function ChickpeaWarning() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  const description = useId();
+  const warning = text.viability.chickpeaWarning;
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return <dialog className="about-dialog chickpea-warning" ref={dialog} aria-labelledby={title} aria-describedby={description}>
+    <div className="about-dialog__body">
+      <header><h2 id={title}>{warning.title}</h2></header>
+      <p id={description}>{warning.message}</p>
+      <form method="dialog"><button className="primary-button" type="submit">{warning.confirm}</button></form>
+    </div>
+  </dialog>;
 }
 
 export function required(factor: Factor) {

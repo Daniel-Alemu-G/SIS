@@ -1,8 +1,10 @@
 import { isNumber } from '../api/client';
 import type { LocatedReport, Nutrient, Ramp, Road } from '../api/client';
-import { confirmed, coordinates, distance, measurement, scoreClass, scoreNumber, seasons } from '../format';
+import { confirmed, coordinates, distance, droughtLevel, measurement, rainfallAmount, scoreClass, scoreNumber, seasons } from '../format';
+import { DROUGHT_READING_KEY, rainfallReadingKey } from '../layerReading';
+import type { LayerReading } from '../layerReading';
 import { text } from '../text';
-import { Badge, Icon, NoData, RangeBar, ScoreBar, ScoreMark } from './shared';
+import { Icon, NoData, RangeBar, ScoreBar, ScoreMark } from './shared';
 
 function SoilQuality({ soil, ramp, cutoffs }: { soil: LocatedReport['soil']; ramp: Ramp; cutoffs: number[] }) {
   if (!soil || !isNumber(soil.overall_score)) return null;
@@ -18,15 +20,15 @@ function SoilQuality({ soil, ramp, cutoffs }: { soil: LocatedReport['soil']; ram
       <p className="muted">{reason}</p>
       {isNumber(soil.drought_penalty) && soil.drought_penalty > 0 &&
         <p className="muted small">{text.plot.variability(scoreNumber(soil.drought_penalty))}</p>}
-      <Badge tier={quality?.tier} label={quality?.tier_label} />
     </div>
+    {quality?.tier && quality.tier_label && <p className="soil-score__quality small muted">{quality.tier_label}</p>}
   </section>;
 }
 
 function NutrientRow({ row, ramp }: { row: Nutrient; ramp: Ramp }) {
   const name = text.plot.nutrientNames[row.id as keyof typeof text.plot.nutrientNames] ?? row.name ?? row.id ?? '';
   const source = [row.source, row.resolution].filter(confirmed).join(' · ');
-  return <div className="nutrient-row">
+  return <div className="nutrient-row" data-layer-reading={row.band ?? undefined}>
     <span title={source}>{name}</span>
     <RangeBar name={name} source={source} ramp={ramp} range={{
       value: row.display_value, unit: row.display_unit, a: row.display_a, b: row.display_b, c: row.display_c, d: row.display_d,
@@ -51,14 +53,16 @@ export function TerrainValues({ terrain, exactOnly, refresh }: { terrain: Locate
   </div>)}</dl>;
 }
 
-function Nutrients({ report, ramp, refresh }: { report: LocatedReport; ramp: Ramp; refresh: boolean }) {
+function Nutrients({ report, ramp, refresh, reading }: { report: LocatedReport; ramp: Ramp; refresh: boolean; reading?: LayerReading }) {
   const soil = report.soil;
   const rows = soil?.nutrients ?? [];
   const regular = new Set(rows.map(row => row.id));
   const extra = soil?.quality?.factors?.filter(row => !regular.has(row.id) && confirmed(row.unit) &&
-    !(row.tier === 'detailed' && !isNumber(row.value)) && row.id !== 'slope') ?? [];
-  const texture = [['sg_sand', 'Sand'], ['sg_silt', 'Silt']] as const;
-  if (!rows.some(row => isNumber(row.display_value)) && !extra.some(row => isNumber(row.value)) &&
+    (row.band === reading?.key || row.tier !== 'detailed' || isNumber(row.value)) && row.id !== 'slope') ?? [];
+  const texture = ([['sg_sand', 'Sand'], ['sg_silt', 'Silt']] as const).filter(([key]) => confirmed(soil?.properties?.[key]?.unit));
+  const fallback = reading && ![...rows, ...extra].some(row => row.band === reading.key) &&
+    !texture.some(([key]) => key === reading.key);
+  if (!reading && !rows.some(row => isNumber(row.display_value)) && !extra.some(row => isNumber(row.value)) &&
       !texture.some(([key]) => isNumber(soil?.properties?.[key]?.value))) return null;
   const hasHigh = rows.some(row => isNumber(row.display_ideal_max));
   return <section className="card nutrients-card">
@@ -76,47 +80,50 @@ function Nutrients({ report, ramp, refresh }: { report: LocatedReport; ramp: Ram
       <dl className="detail-readings">
         {texture.map(([key, label]) => {
           const property = soil?.properties?.[key];
-          return confirmed(property?.unit) && <div key={key} title={[property.source, property.resolution].filter(confirmed).join(' · ')}>
-            <dt>{label}</dt><dd>{measurement(property.value, property.unit)}</dd>
+          return <div key={key} data-layer-reading={key} title={[property?.source, property?.resolution].filter(confirmed).join(' · ')}>
+            <dt>{label}</dt><dd>{measurement(property?.value, property?.unit)}</dd>
           </div>;
         })}
+        {fallback && <div data-layer-reading={reading.key} title={[reading.source, reading.resolution].filter(confirmed).join(' · ')}>
+          <dt>{reading.label}</dt><dd>{reading.amount}</dd>
+        </div>}
       </dl>
       <TerrainValues terrain={report.terrain} refresh={refresh} />
     </details>
   </section>;
 }
 
-function RainfallBars({ rainfall }: { rainfall: NonNullable<LocatedReport['rainfall']> }) {
-  const values = seasons.map(season => rainfall[season]?.mean_mm);
+function RainfallBars({ rainfall }: { rainfall: LocatedReport['rainfall'] }) {
+  const values = seasons.map(season => rainfall?.[season]?.mean_mm);
   const max = Math.max(...values.filter(isNumber), 1);
   return <section className="rainfall-card">
     <h3 className="eyebrow">{text.plot.rain}</h3>
-    <div className="rain-chart" title={[rainfall.source, rainfall.resolution].filter(confirmed).join(' · ')}>
+    <div className="rain-chart" title={[rainfall?.source, rainfall?.resolution].filter(confirmed).join(' · ')}>
       {seasons.map((season, i) => {
         const value = values[i];
-        return <div className="rain-chart__item" key={season}>
-          <div className="rain-chart__column" aria-hidden="true"><span data-season={season} data-main={rainfall.main_season === season}
+        return <div className="rain-chart__item" key={season} data-layer-reading={rainfallReadingKey(season)}>
+          <div className="rain-chart__column" aria-hidden="true"><span data-season={season} data-main={rainfall?.main_season === season}
             style={isNumber(value) ? { height: `${100 * value / max}%` } : undefined} /></div>
-          <b>{text.season[season]}</b><span>{isNumber(value) ? `${Math.round(value / 10) * 10} mm` : <NoData />}</span>
+          <b>{text.season[season]}</b><span>{isNumber(value) ? rainfallAmount(value) : <NoData />}</span>
         </div>;
       })}
     </div>
   </section>;
 }
 
-function DroughtMeter({ rainfall }: { rainfall: NonNullable<LocatedReport['rainfall']> }) {
-  const risk = rainfall.drought_risk;
-  if (!isNumber(risk)) return null;
-  const level = Math.max(1, Math.min(5, Math.ceil(risk * 5)));
-  const className = text.droughtClasses[level - 1];
-  return <section className="drought-card" title={rainfall.drought_basis}>
+function DroughtMeter({ rainfall }: { rainfall: LocatedReport['rainfall'] }) {
+  const level = droughtLevel(rainfall?.drought_risk);
+  const className = level === undefined ? null : text.droughtClasses[level - 1];
+  return <section className="drought-card" data-layer-reading={DROUGHT_READING_KEY} title={rainfall?.drought_basis}>
     <h3 className="eyebrow">{text.plot.drought}</h3>
-    <p className="score-class">{className}</p>
-    <div className="drought-meter" role="meter" aria-label={text.plot.drought} aria-valuemin={1} aria-valuemax={5}
-      aria-valuenow={level} aria-valuetext={`${className} · ${level} of 5`}>
-      {Array.from({ length: 5 }, (_, i) => <span key={i} data-filled={i < level} />)}
-    </div>
-    <p className="small muted">{level} of 5{rainfall.main_season ? ` · ${text.plot.rainVariability(text.season[rainfall.main_season])}` : ''}</p>
+    {level === undefined ? <NoData /> : <>
+      <p className="score-class">{className}</p>
+      <div className="drought-meter" role="meter" aria-label={text.plot.drought} aria-valuemin={1} aria-valuemax={5}
+        aria-valuenow={level} aria-valuetext={`${className} · ${level} of 5`}>
+        {Array.from({ length: 5 }, (_, i) => <span key={i} data-filled={i < level} />)}
+      </div>
+      <p className="small muted">{level} of 5{rainfall?.main_season ? ` · ${text.plot.rainVariability(text.season[rainfall.main_season])}` : ''}</p>
+    </>}
   </section>;
 }
 
@@ -177,14 +184,14 @@ function BestCrops({ viability, ramp, cutoffs, minimum }: {
   </div>;
 }
 
-export function PlotReport({ report, ramp, cutoffs, minimum, refresh, showCrop }: {
-  report: LocatedReport; ramp: Ramp; cutoffs: number[]; minimum?: number; refresh: boolean; showCrop: (crop: string) => void;
+export function PlotReport({ report, ramp, cutoffs, minimum, refresh, reading, showCrop }: {
+  report: LocatedReport; ramp: Ramp; cutoffs: number[]; minimum?: number; refresh: boolean; reading?: LayerReading; showCrop: (crop: string) => void;
 }) {
   const where = report.location;
   const place = [where?.woreda?.name, where?.region?.name].filter(confirmed).join(', ');
   const rainfall = report.rainfall;
-  const hasRain = rainfall && seasons.some(season => isNumber(rainfall[season]?.mean_mm));
-  const hasDrought = rainfall && isNumber(rainfall.drought_risk);
+  const hasRain = reading?.kind === 'rainfall' || seasons.some(season => isNumber(rainfall?.[season]?.mean_mm));
+  const hasDrought = reading?.kind === 'drought' || isNumber(rainfall?.drought_risk);
   const best = report.viability?.best;
   return <>
     <header className="report-heading">
@@ -193,8 +200,8 @@ export function PlotReport({ report, ramp, cutoffs, minimum, refresh, showCrop }
     </header>
     <div className="plot-sections">
       <SoilQuality soil={report.soil} ramp={ramp} cutoffs={cutoffs} />
-      <Nutrients report={report} ramp={ramp} refresh={refresh} />
-      {rainfall && (hasRain || hasDrought) && <div className="card paired-row climate-card">
+      <Nutrients report={report} ramp={ramp} refresh={refresh} reading={reading?.kind === 'soil' ? reading : undefined} />
+      {(hasRain || hasDrought) && <div className="card paired-row climate-card">
         {hasRain && <RainfallBars rainfall={rainfall} />}{hasDrought && <DroughtMeter rainfall={rainfall} />}
       </div>}
       {!refresh && <RoadAccess access={report.access} />}
