@@ -1,6 +1,25 @@
 export const text = {
   title: 'Crop Viability Information System',
   tabs: { soil: 'Plot explorer', viability: 'Crop viability mapper' },
+  tutorial: {
+    name: (screen: string) => `${screen} tutorial`,
+    progress: (step: number, total: number) => `Step ${step} of ${total}`,
+    next: 'Next', finish: 'Finish', skip: 'Skip tutorial',
+    steps: {
+      moreFactors: {
+        heading: 'See all soil factors',
+        description: 'Select Show all factors to see more soil readings, including texture and any available micronutrient data.',
+      },
+      climate: {
+        heading: 'Read rainfall and drought risk',
+        description: 'The bars show average rainfall for Belg, Kiremt, and Bega. Drought risk uses the coefficient of variation (standard deviation divided by the mean) of the main rainy season’s rainfall totals over 15 years.',
+      },
+      terrain: {
+        heading: 'Explore the factors behind the score',
+        description: 'Scroll down the Score panel for more factor groups. Select a collapsed group, such as Terrain, to see its readings and how they affect the crop’s score.',
+      },
+    },
+  },
   scoreHelp: {
     methodologyLink: 'Methodology (coming soon)',
     overall: {

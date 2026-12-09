@@ -73,7 +73,7 @@ function Nutrients({ report, ramp, refresh, reading }: { report: LocatedReport; 
     </span><span /></div>
     {rows.map((row, i) => <NutrientRow row={row} ramp={ramp} key={row.id ?? i} />)}
     <details className="more-factors">
-      <summary>{text.plot.allFactors}<Icon name="chevron" /></summary>
+      <summary data-tour-target="moreFactors">{text.plot.allFactors}<Icon name="chevron" /></summary>
       {extra.map((row, i) => <NutrientRow ramp={ramp} key={row.id ?? i} row={{
         ...row, display_value: row.value, display_unit: row.unit ?? '', display_a: row.a, display_b: row.b,
         display_c: row.c, display_d: row.d, display_ideal_min: row.ideal_min, display_ideal_max: row.ideal_max,
@@ -202,7 +202,7 @@ export function PlotReport({ report, ramp, cutoffs, minimum, refresh, reading, s
     <div className="plot-sections">
       <SoilQuality soil={report.soil} ramp={ramp} cutoffs={cutoffs} />
       <Nutrients report={report} ramp={ramp} refresh={refresh} reading={reading?.kind === 'soil' ? reading : undefined} />
-      {(hasRain || hasDrought) && <div className="card paired-row climate-card">
+      {(hasRain || hasDrought) && <div className="card paired-row climate-card" data-tour-target="climate">
         {hasRain && <RainfallBars rainfall={rainfall} />}{hasDrought && <DroughtMeter rainfall={rainfall} />}
       </div>}
       {!refresh && <RoadAccess access={report.access} />}

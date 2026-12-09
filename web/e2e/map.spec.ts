@@ -82,8 +82,15 @@ function point(url: URL) {
   };
 }
 
-async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise<void> } = {}) {
+async function markTutorialsSeen(page: Page) {
+  await page.addInitScript(() => {
+    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v1:${mode}`, 'done');
+  });
+}
+
+async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise<void>; firstVisit?: boolean } = {}) {
   const calls: URL[] = [];
+  if (!options.firstVisit) await markTutorialsSeen(page);
   await page.route('https://tiles.openfreemap.org/**', route => route.abort());
   await page.route('**/tiles/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: testTile }));
   await page.route('**/assets/v2/*.geojson', route => route.fulfill({ json: { type: 'FeatureCollection', features: [] } }));
@@ -123,6 +130,74 @@ async function enter(page: Page, text: string) {
   await search(page).fill(text);
   await search(page).press('Enter');
 }
+
+async function expectSpotlight(page: Page, key: string, arrow: 'right' | 'bottom') {
+  const highlight = page.locator('.tour-spotlight');
+  await expect(highlight).toBeVisible();
+  await expect(page.locator('.tour-card')).toHaveAttribute('data-arrow', arrow);
+  const spot = await highlight.boundingBox();
+  const target = await page.locator(`[data-tour-target="${key}"]`).boundingBox();
+  if (!spot || !target) throw new Error('Expected a spotlight over the tutorial target');
+  expect(spot.x).toBeLessThanOrEqual(target.x + 1);
+  expect(spot.y).toBeLessThanOrEqual(target.y + 1);
+  expect(spot.x + spot.width).toBeGreaterThanOrEqual(target.x + target.width - 1);
+  expect(spot.y + spot.height).toBeGreaterThanOrEqual(target.y + target.height - 1);
+}
+
+test('first visits teach the two Plot explorer steps and the separate Terrain step', async ({ page }) => {
+  await fixture(page, { firstVisit: true });
+  await page.goto('/explorer');
+  const explorer = page.getByRole('dialog', { name: 'Plot explorer tutorial' });
+  await expect(report(page).getByText(/Select a plot to see/)).toBeVisible();
+  await expect(explorer).toHaveCount(0);
+  await enter(page, '39, 9');
+  await expect(explorer.getByText('Step 1 of 2')).toBeVisible();
+  await expect(explorer.getByText(/Select Show all factors/)).toBeVisible();
+  await expect(explorer.getByRole('button', { name: 'Next' })).toBeFocused();
+  await expectSpotlight(page, 'moreFactors', 'right');
+  await page.keyboard.press('Enter');
+  await expect(explorer.getByText('Step 2 of 2')).toBeVisible();
+  await expect(explorer.getByText(/coefficient of variation.*main rainy season.*15 years/)).toBeVisible();
+  await expectSpotlight(page, 'climate', 'right');
+  await explorer.getByRole('button', { name: 'Finish' }).click();
+  await expect(explorer).toBeHidden();
+  await report(page).getByText('Show all factors', { exact: true }).click();
+  await expect(report(page).locator('.more-factors')).toHaveAttribute('open', '');
+
+  await page.reload();
+  await expect(report(page).getByText('Good · 72 / 100')).toBeVisible();
+  await expect(explorer).toHaveCount(0);
+  await page.getByRole('link', { name: 'Crop viability mapper' }).click();
+  const viability = page.getByRole('dialog', { name: 'Crop viability mapper tutorial' });
+  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(viability.getByText(/Scroll down the Score panel.*Terrain/)).toBeVisible();
+  await expectSpotlight(page, 'terrain', 'right');
+  await viability.getByRole('button', { name: 'Finish' }).click();
+  await expect(viability).toBeHidden();
+  await report(page).getByText('Terrain', { exact: true }).click();
+  await expect(report(page).locator('details[open]').filter({ has: page.locator('[data-tour-target="terrain"]') })).toBeVisible();
+});
+
+test('waits for the chickpea warning on mobile and remembers skipping the tutorial', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 });
+  await fixture(page, { firstVisit: true });
+  await page.goto('/viability?crop=chickpea&lon=39&lat=9&z=8');
+  const viability = page.getByRole('dialog', { name: 'Crop viability mapper tutorial' });
+  const warning = page.getByRole('dialog', { name: 'Chickpea: work in progress' });
+  await expect(warning).toBeVisible();
+  await expect(viability).toHaveCount(0);
+  await warning.getByRole('button', { name: 'Got it' }).click();
+  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(page.locator('.score-panel')).toHaveAttribute('data-expanded', 'true');
+  await expectSpotlight(page, 'terrain', 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(viability).toBeHidden();
+
+  await page.goto('/viability?lon=39&lat=9&z=8');
+  await expect(page.locator('.report-peek')).toContainText('Very low viability');
+  await expect(viability).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Score', exact: true })).toHaveAttribute('aria-expanded', 'false');
+});
 
 test('keeps the map, camera and plot when switching modes; supports crop changes and history', async ({ page }) => {
   const requests = await fixture(page);
@@ -398,6 +473,7 @@ test('score explanations work with mouse and keyboard and all viability tiers sh
 test('live v2 stack, raster tiles, road byte ranges and layer switching', async ({ page }) => {
   test.skip(process.env.SOIL_LIVE !== '1', 'requires the running Django and Node asset services');
   test.setTimeout(60_000);
+  await markTutorialsSeen(page);
   const tile = page.waitForResponse(response => /\/tiles\/v\d+\/soil_score_overall\//.test(response.url()) && response.status() === 200);
   await page.goto('/explorer?lon=38.995833&lat=8.620833&z=8');
   await tile;

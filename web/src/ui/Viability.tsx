@@ -115,10 +115,10 @@ function FactorDetail({ factor, ramp, cutoffs }: { factor: Factor } & Scaled) {
   </div>;
 }
 
-function FactorGroup({ title, initialOpen, children }: { title: string; initialOpen?: boolean; children: ReactNode }) {
+function FactorGroup({ title, initialOpen, tourTarget, children }: { title: string; initialOpen?: boolean; tourTarget?: 'terrain'; children: ReactNode }) {
   const [open, setOpen] = useState(Boolean(initialOpen));
   return <details className="factor-group" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{title}<Icon name="chevron" /></summary>
+    <summary data-tour-target={tourTarget}>{title}<Icon name="chevron" /></summary>
     <div className="factor-group__content">{children}</div>
   </details>;
 }
@@ -165,7 +165,7 @@ export function ViabilityReport({ report, ramp, cutoffs, refresh }: {
         </FactorGroup>
         {Object.entries(text.group).map(([group, label]) => {
           const rows = factors.filter(row => row.group === group).sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity));
-          return <FactorGroup title={label} key={group}>
+          return <FactorGroup title={label} key={group} tourTarget={group === 'terrain' ? 'terrain' : undefined}>
             {group === 'terrain' && <TerrainValues terrain={report.terrain} exactOnly refresh={refresh} />}
             {rows.length ? <ul>{rows.map((factor, i) => <FactorRow key={factor.id ?? i} factor={factor} ramp={ramp} cutoffs={cutoffs} />)}</ul> : <NoData />}
           </FactorGroup>;

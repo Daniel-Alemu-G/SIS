@@ -1,12 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Mode } from '../api/client';
+import type { LocatedReport, Mode } from '../api/client';
+import { ReportTutorial } from './ReportTutorial';
 import { Icon } from './shared';
 
 export type ReportFocus = { readingKey: string; attempt: number };
 
-export function ReportPane({ mode, heading, peek, footer, focus, children }: {
-  mode: Mode; heading: string; peek: ReactNode; footer?: ReactNode; focus?: ReportFocus; children: ReactNode;
+export function ReportPane({ mode, heading, peek, footer, focus, tutorialReport, children }: {
+  mode: Mode; heading: string; peek: ReactNode; footer?: ReactNode; focus?: ReportFocus; tutorialReport?: LocatedReport; children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
@@ -66,5 +67,6 @@ export function ReportPane({ mode, heading, peek, footer, focus, children }: {
     <div className="report-peek" aria-live="polite">{peek}</div>
     <div className="report-scroll" id={id} ref={reportScroll} aria-live="polite">{children}</div>
     {footer && <footer className="report-footer">{footer}</footer>}
+    <ReportTutorial mode={mode} report={tutorialReport} pane={reportScroll} setExpanded={setExpanded} />
   </aside>;
 }
