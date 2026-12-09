@@ -16,10 +16,7 @@ The scores are advisory estimates, not yield forecasts, field measurements or a 
 
 ### Tech Stack
 
-**Backend**: Django, GeoDjango 
-
-  - minimal NodeJS for HTTPrange requests of PMTiles
-
+**Backend**: Django, GeoDjango | minimal NodeJS for local HTTPrange requests of PMTiles
 
 **API**: Django-REST-Framework
 
@@ -32,6 +29,8 @@ The scores are advisory estimates, not yield forecasts, field measurements or a 
 **Base map**: Positron base map, OpenFreeMaps.
 
 ### Screenshots
+<img width="1529" height="751" alt="Screenshot from 2026-12-09 23-36-04" src="https://github.com/user-attachments/assets/9bd39896-4cf0-4461-97c4-a7753c590af0" />
+
 
 
 
