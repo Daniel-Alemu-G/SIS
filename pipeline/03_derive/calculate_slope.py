@@ -24,4 +24,6 @@ def process_accurate_slope(input_dem, output_metric_dem, output_slope, res=90):
     )
     print(f"[ok] Slope saved to: {output_slope}")
 
-process_accurate_slope('dem_glo90.tif', 'dem_albers_90m.tif', 'slope_albers_90m.tif')
+
+if __name__ == "__main__":
+    process_accurate_slope('dem_glo90.tif', 'dem_albers_90m.tif', 'slope_albers_90m.tif')
