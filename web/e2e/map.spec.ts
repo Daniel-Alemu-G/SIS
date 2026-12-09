@@ -304,6 +304,30 @@ test('opens the mobile report sheet and highlights the selected rainfall season'
   await expect(box).toContainText('Source: CHIRPS');
 });
 
+test('centres the crop panel and raises the score panel without moving the mobile drawers', async ({ page }) => {
+  await fixture(page);
+  await page.goto('/viability');
+  const selector = page.getByLabel('Select a Crop');
+  await expect(selector).toBeVisible();
+
+  for (const height of [720, 925]) {
+    await page.setViewportSize({ width: 1280, height });
+    const map = await page.locator('.map-shell').boundingBox();
+    const crop = await page.locator('.method-panel').boundingBox();
+    const score = await page.locator('.score-panel').boundingBox();
+    if (!map || !crop || !score) throw new Error('Expected all desktop panels to be visible');
+    expect(crop.y + crop.height / 2).toBeCloseTo(map.y + map.height / 2, 0);
+    expect(score.y - map.y).toBeCloseTo(map.height * 0.04, 0);
+  }
+
+  await page.setViewportSize({ width: 375, height: 820 });
+  await expect(selector).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Crop and method' })).toBeInViewport();
+  const score = await page.locator('.score-panel').boundingBox();
+  if (!score) throw new Error('Expected the mobile score drawer to be visible');
+  expect(score.y + score.height).toBeCloseTo(820, 0);
+});
+
 test('shows a dismissible warning every time chickpea becomes the selected crop', async ({ page }) => {
   await fixture(page);
   await page.goto('/viability?lon=39&lat=9&z=8');
