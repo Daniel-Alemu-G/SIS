@@ -251,7 +251,7 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 
 .method-panel, .score-panel { position: absolute; z-index: 2; }
 .method-panel {
-  top: 18%; left: var(--inset); width: clamp(275px, 26vw, 520px); max-height: 76%;
+  top: 50%; translate: 0 -50%; left: var(--inset); width: clamp(275px, 26vw, 520px); max-height: 76%;
   padding: clamp(20px, 2.14vw, 42px);
   border: 1px solid #e1e7e1;
   background: var(--panel);
@@ -276,7 +276,7 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .info-chip__button .icon { width: 1em; height: 1em; }
 .info-popover { position: absolute; inset: calc(100% + 4px) auto auto 0; width: min(16rem, 64vw); background: white; border: 1px solid var(--border); box-shadow: 0 4px 9px #14211b22; color: var(--muted); padding: .55rem .65rem; font-size: .89rem; }
 
-.score-panel { top: 6.25%; bottom: 6.25%; right: var(--inset); width: clamp(308px, 27.55vw, 550px); border: 1px solid #e2e8e3; }
+.score-panel { top: 4%; bottom: 6.25%; right: var(--inset); width: clamp(308px, 27.55vw, 550px); border: 1px solid #e2e8e3; }
 .score-panel .report-scroll { display: flex; flex-direction: column; padding: clamp(17px, 1.59vw, 32px); }
 .score-panel .report-heading { margin-bottom: .65rem; }
 .score-panel .report-heading h2 { font-size: clamp(1.55rem, 1.68vw, 2rem); }
@@ -355,7 +355,7 @@ details[open] > summary > .icon { transform: rotate(180deg); }
   .peek-score b { font-size: 1.65rem; line-height: 1.05; }
   .zoom-buttons, .workbench--viability .zoom-buttons { right: calc(min(390px, 47vw) + var(--inset) + .55rem); bottom: 3.9rem; }
   .workbench--viability .legend--viability { position: static; }
-  .method-panel { top: var(--inset); width: min(320px, 45vw); padding: 0; max-height: 65%; }
+  .method-panel { top: var(--inset); translate: none; width: min(320px, 45vw); padding: 0; max-height: 65%; }
   .method-panel__toggle { display: inline-flex; width: 100%; justify-content: space-between; border: 0; }
   .method-panel__content { padding: .85rem; }
   .method-panel__content[data-open=false] { display: none; }
