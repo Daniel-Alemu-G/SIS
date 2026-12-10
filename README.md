@@ -19,8 +19,6 @@ The scores are advisory estimates, not yield forecasts, field measurements or a 
 
 **Backend**: Django, GeoDjango | minimal NodeJS for local HTTPrange requests of PMTiles
 
-**API**: Django-REST-Framework
-
 **Database**: PostgreSQL + PostGIS
 
 **Offline pipelining and raster manipulaiton**: GDAL, RasterIO
