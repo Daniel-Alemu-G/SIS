@@ -2,6 +2,7 @@
   ET Soil Data and Crop Viability
 </h1>
 
+<img width="1529" height="751" alt="Screenshot from 2026-12-09 23-36-04" src="https://github.com/user-attachments/assets/9bd39896-4cf0-4461-97c4-a7753c590af0" />
 
 An interactive map for exploring soil, growing conditions and crop suitability in Ethiopia. Click the map, enter coordinates, or search by name for a woreda (district) or an administrative centre when PostGIS is loaded.
 
@@ -27,10 +28,6 @@ The scores are advisory estimates, not yield forecasts, field measurements or a 
 **Frontend**: MapLibre GL and PMTiles JS with Vite and React
 
 **Base map**: Positron base map, OpenFreeMaps.
-
-### Screenshots
-<img width="1529" height="751" alt="Screenshot from 2026-12-09 23-36-04" src="https://github.com/user-attachments/assets/9bd39896-4cf0-4461-97c4-a7753c590af0" />
-
 
 
 
