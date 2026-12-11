@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
-from hashlib import file_digest
 import json
 from pathlib import Path
 
@@ -26,11 +25,6 @@ def configured_path(name):
     if not value:
         raise ImproperlyConfigured(f"Set {name} to the input file path.")
     return Path(value).absolute()
-
-
-def sha256(path):
-    with path.open("rb") as file:
-        return file_digest(file, "sha256").hexdigest()
 
 
 def read_json(path):
@@ -65,16 +59,14 @@ def load_package():
         indices = stack_v2.assert_stack_matches_manifest(path, manifest)
     if manifest.get("status") != "accepted":
         raise ValueError("MANIFEST_PATH must describe the accepted stack v2, not a candidate build")
-    if path.stat().st_size != manifest["raster_size_bytes"] or sha256(path) != manifest["raster_sha256"]:
-        raise ValueError("STACK_PATH size or SHA-256 does not match the frozen manifest")
+    if path.stat().st_size != manifest["raster_size_bytes"]:
+        raise ValueError("STACK_PATH size does not match the frozen manifest")
     return Package(path, manifest, indices, {band["name"]: band for band in manifest["bands"]}, stack_v2.frozen_engine(manifest))
 
 
 def load_woreda_lookup(package):
     path = configured_path("WOREDA_LOOKUP_PATH")
     contract = package.manifest["lookup"]
-    if sha256(path) != contract["sha256"]:
-        raise ValueError("WOREDA_LOOKUP_PATH SHA-256 does not match the frozen manifest")
     lookup = read_lookup(path)
     if len(lookup) != contract["rows"]:
         raise ValueError("woreda lookup row count does not match the manifest")

@@ -1,6 +1,7 @@
 """Validation and audit helpers for offline loaders, never used by HTTP views."""
 
 from contextlib import contextmanager
+from hashlib import file_digest
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,7 +14,12 @@ from osgeo import gdal, osr
 
 from config import grid
 
-from ..runtime import configured_path, sha256, signature
+from ..runtime import configured_path, signature
+
+
+def sha256(path):
+    with path.open("rb") as file:
+        return file_digest(file, "sha256").hexdigest()
 
 
 @contextmanager

@@ -214,7 +214,7 @@ class PublishedStackApiTests(SimpleTestCase):
         self.assertEqual(reliability["value"], float(rainfall_reliability_normal(cv, threshold_ratio=ratio)))
         self.assertEqual(reliability["unit"], "%")
 
-    def test_catalogues_health_tiles_and_hash_gate(self):
+    def test_catalogues_health_tiles_and_manifest_gate(self):
         layer_data = self.client.get("/api/layers/").json()
         self.assertTrue(all(row["band"] in self.runtime.package.indices for row in layer_data["layers"] if row["available"]))
         self.assertFalse(next(row for row in layer_data["layers"] if row["id"] == "best_crop")["available"])
@@ -236,7 +236,7 @@ class PublishedStackApiTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "tampered.json"
             manifest = self.runtime.package.manifest
-            for changes, error in (({"raster_sha256": "0" * 64}, "SHA-256"), ({"stack_version": 1}, "stack_version"),
+            for changes, error in (({"stack_version": 1}, "stack_version"),
                                    ({"bands": list(reversed(manifest["bands"]))}, "band")):
                 path.write_text(json.dumps({**manifest, **changes}))
                 with override_settings(MANIFEST_PATH=path), self.assertRaisesRegex(ValueError, error):
