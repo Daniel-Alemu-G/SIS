@@ -1,0 +1,5 @@
+libgdal-dev
+libgeos-dev
+gdal-data
+proj-data
+libpq5
