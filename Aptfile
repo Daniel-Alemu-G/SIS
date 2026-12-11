@@ -3,3 +3,5 @@ libgeos-dev
 gdal-data
 proj-data
 libpq5
+libblas3
+liblapack3
