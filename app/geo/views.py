@@ -122,7 +122,7 @@ def meta(request):
 def health(request):
     runtime = get_runtime()
     try:
-        ready = runtime.files_unchanged()
+        ready = runtime.files_unchanged(cache_remote=True)
     except OSError:
         ready = False
     state = {"stack_version": runtime.package.version, "raster_sha256": runtime.meta["raster_sha256"],

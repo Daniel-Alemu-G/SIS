@@ -237,6 +237,7 @@ class PublishedStackApiTests(SimpleTestCase):
             path = Path(directory) / "tampered.json"
             manifest = self.runtime.package.manifest
             for changes, error in (({"stack_version": 1}, "stack_version"),
+                                   ({"raster_size_bytes": manifest["raster_size_bytes"] + 1}, "size"),
                                    ({"bands": list(reversed(manifest["bands"]))}, "band")):
                 path.write_text(json.dumps({**manifest, **changes}))
                 with override_settings(MANIFEST_PATH=path), self.assertRaisesRegex(ValueError, error):

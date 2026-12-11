@@ -163,8 +163,9 @@ export interface paths {
         };
         /**
          * Backend health (DB, stack, version match)
-         * @description Reports the startup-validated stack hash and checks the serving files
-         *     did not change. If PostGIS is configured, checks that all four named
+         * @description Reports the manifest's stack hash and checks the serving inputs did
+         *     not change. For R2 rasters it uses a short-lived check of object
+         *     metadata. If PostGIS is configured, checks that all four named
          *     datasets are reachable and loaded. A failing check returns 503.
          */
         get: operations["getHealth"];
@@ -187,8 +188,9 @@ export interface paths {
          * Versioned 256 px raster tile from the COG stack
          * @description Looks up the layer in `layers.json`, resolves its band index from the
          *     manifest, reads the tile (bilinear for continuous layers, nearest for
-         *     categorical), rescales to the layer's min/max, applies the colormap,
-         *     makes nodata transparent, and returns PNG with a long cache lifetime.
+         *     categorical, using built-in overviews at low zoom), rescales to the
+         *     layer's min/max, applies the colormap, makes nodata transparent, and
+         *     returns PNG with a long cache lifetime.
          *     Layers with `fade_by_confidence` multiply alpha by the proposed factor
          *     `0.3 + 0.7 * es_confidence`. Outside the stack extent a transparent
          *     tile is returned. The version in the path prevents stale cached tiles

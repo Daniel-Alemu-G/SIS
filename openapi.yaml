@@ -21,9 +21,9 @@ info:
       * Missing/nodata values are `null` in JSON, never `NaN` and never a fake
         zero. Sections whose every value is null may be omitted.
       * Scores are 0..1 in the API; the UI converts them to 0..100.
-    * Every response carries the `X-Stack-Version` header. Some JSON bodies
-      also have a `stack_version` field.
-        A stack version, metadata or SHA-256 mismatch stops the app at startup.
+      * Every response carries the `X-Stack-Version` header. Some JSON bodies
+        also have a `stack_version` field. Startup checks the stack version,
+        size and metadata. The reported SHA-256 is from the published manifest.
       * No accounts, cookies, or personal data. Log request path and timing
         only. Throttling of `/api/point/` and `/api/search/` is proposed at
         60 requests/minute/IP; tiles and static files rely on caching.
@@ -350,8 +350,9 @@ paths:
       operationId: getHealth
       summary: Backend health (DB, stack, version match)
       description: |
-        Reports the startup-validated stack hash and checks the serving files
-        did not change. If PostGIS is configured, checks that all four named
+        Reports the manifest's stack hash and checks the serving inputs did
+        not change. For R2 rasters it uses a short-lived check of object
+        metadata. If PostGIS is configured, checks that all four named
         datasets are reachable and loaded. A failing check returns 503.
       responses:
         '200':
@@ -388,8 +389,9 @@ paths:
       description: |
         Looks up the layer in `layers.json`, resolves its band index from the
         manifest, reads the tile (bilinear for continuous layers, nearest for
-        categorical), rescales to the layer's min/max, applies the colormap,
-        makes nodata transparent, and returns PNG with a long cache lifetime.
+        categorical, using built-in overviews at low zoom), rescales to the
+        layer's min/max, applies the colormap, makes nodata transparent, and
+        returns PNG with a long cache lifetime.
         Layers with `fade_by_confidence` multiply alpha by the proposed factor
         `0.3 + 0.7 * es_confidence`. Outside the stack extent a transparent
         tile is returned. The version in the path prevents stale cached tiles

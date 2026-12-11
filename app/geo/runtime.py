@@ -13,6 +13,7 @@ from scoring.engine import ScoringEngine
 from config import stack_v2
 
 from .catalogue import layer_catalogue
+from .raster_sources import RasterPath, RemoteRasterChecks, head_raster, raster_options, raster_path
 from .rasters import validate_terrain
 from .woreda_lookup import read_lookup
 
@@ -20,11 +21,22 @@ from .woreda_lookup import read_lookup
 SEASONS = ("kiremt", "belg", "bega")
 
 
-def configured_path(name):
+def _configured_value(name):
     value = getattr(settings, name, None)
     if not value:
         raise ImproperlyConfigured(f"Set {name} to the input file path.")
-    return Path(value).absolute()
+    return value
+
+
+def configured_path(name):
+    return Path(_configured_value(name)).absolute()
+
+
+def configured_raster(name):
+    try:
+        return raster_path(_configured_value(name))
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name}: {exc}") from exc
 
 
 def read_json(path):
@@ -40,7 +52,7 @@ def signature(path):
 
 @dataclass(frozen=True)
 class Package:
-    stack_path: Path
+    stack_path: RasterPath
     manifest: dict
     indices: dict[str, int]
     bands: dict[str, dict]
@@ -51,16 +63,18 @@ class Package:
         return self.manifest["stack_version"]
 
 
-def load_package():
-    path, manifest_path = configured_path("STACK_PATH"), configured_path("MANIFEST_PATH")
-    manifest = read_json(manifest_path)
-    gdal.SetConfigOption("GDAL_PAM_ENABLED", "NO")  # No stats sidecars on read, even for inspected inputs.
-    with gdal.ExceptionMgr():
-        indices = stack_v2.assert_stack_matches_manifest(path, manifest)
-    if manifest.get("status") != "accepted":
+def load_package(path: RasterPath | None = None, *, size: int | None = None):
+    if path is None:
+        path = configured_raster("STACK_PATH")
+    manifest = read_json(configured_path("MANIFEST_PATH"))
+    if not isinstance(manifest, dict) or manifest.get("status") != "accepted":
         raise ValueError("MANIFEST_PATH must describe the accepted stack v2, not a candidate build")
-    if path.stat().st_size != manifest["raster_size_bytes"]:
+    if size is None:
+        size = path.stat().st_size if isinstance(path, Path) else head_raster(path).size
+    if size != manifest["raster_size_bytes"]:
         raise ValueError("STACK_PATH size does not match the frozen manifest")
+    with gdal.config_options(raster_options(path), thread_local=True), gdal.ExceptionMgr():
+        indices = stack_v2.assert_stack_matches_manifest(path, manifest)
     return Package(path, manifest, indices, {band["name"]: band for band in manifest["bands"]}, stack_v2.frozen_engine(manifest))
 
 
@@ -76,8 +90,8 @@ def load_woreda_lookup(package):
 @dataclass(frozen=True)
 class Runtime:
     package: Package
-    dem: Path
-    slope: Path
+    dem: RasterPath
+    slope: RasterPath
     lookup: dict
     crops: dict
     layers: dict
@@ -85,22 +99,25 @@ class Runtime:
     labels: dict
     meta: dict
     signatures: dict
+    remote: RemoteRasterChecks
 
-    def files_unchanged(self):
-        return all(signature(path) == initial for path, initial in self.signatures.items())
+    def files_unchanged(self, *, cache_remote=False):
+        return (all(signature(path) == initial for path, initial in self.signatures.items())
+                and self.remote.unchanged(cached=cache_remote))
 
 
 @lru_cache(maxsize=1)
 def get_runtime():
     try:
         paths = {name: configured_path(name) for name in (
-            "STACK_PATH", "MANIFEST_PATH", "DEM90_PATH", "SLOPE90_PATH", "WOREDA_LOOKUP_PATH",
-            "LAYERS_PATH", "FACTOR_LABELS_PATH", "CROPS_META_PATH", "ATTRIBUTION_PATH",
+            "MANIFEST_PATH", "WOREDA_LOOKUP_PATH", "LAYERS_PATH", "FACTOR_LABELS_PATH", "CROPS_META_PATH", "ATTRIBUTION_PATH",
         )}
-        signatures = {path: signature(path) for path in paths.values()}
-        package = load_package()
+        rasters = tuple(configured_raster(name) for name in ("STACK_PATH", "DEM90_PATH", "SLOPE90_PATH"))
+        stack, dem, slope = rasters
+        signatures = {path: signature(path) for path in (*paths.values(), *rasters) if isinstance(path, Path)}
+        remote = RemoteRasterChecks({path: head_raster(path) for path in dict.fromkeys(rasters) if isinstance(path, str)})
+        package = load_package(stack, size=None if isinstance(stack, Path) else remote.identities[stack].size)
         lookup = load_woreda_lookup(package)
-        dem, slope = paths["DEM90_PATH"], paths["SLOPE90_PATH"]
         validate_terrain(dem, slope, settings.SLOPE90_UNIT)
         labels = read_json(paths["FACTOR_LABELS_PATH"])
         crop_meta = read_json(paths["CROPS_META_PATH"])
@@ -132,7 +149,7 @@ def get_runtime():
             meta["display_assets"] = {"roads": f"{base}/roads.pmtiles",
                                       "regions": f"{base}/eth_admin1_region.geojson",
                                       "woredas": f"{base}/eth_admin3_woreda.geojson"}
-        runtime = Runtime(package, dem, slope, lookup, crops, layers, ramps, labels, meta, signatures)
+        runtime = Runtime(package, dem, slope, lookup, crops, layers, ramps, labels, meta, signatures, remote)
         if not runtime.files_unchanged():
             raise ValueError("serving inputs changed during startup; deploy immutable files and restart")
         return runtime

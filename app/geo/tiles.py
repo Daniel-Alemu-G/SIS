@@ -7,25 +7,33 @@ from affine import Affine
 import numpy as np
 from PIL import Image
 from pyproj import CRS
-import rasterio
 from rasterio.enums import Resampling
 from rasterio.vrt import WarpedVRT
 
 from config import grid
 
-from .rasters import dataset, transformer
+from .rasters import dataset, raster_env, transformer
 
 
 SIZE = 256
 WEB = "EPSG:3857"
 HALF_WORLD = math.pi * CRS.from_user_input(WEB).ellipsoid.semi_major_metre
 _GRID_BBOX = transformer(WEB).transform_bounds(grid.WEST, grid.SOUTH, grid.EAST, grid.NORTH)
+_GRID_PIXEL_SIZE = max((_GRID_BBOX[2] - _GRID_BBOX[0]) / grid.COLS, (_GRID_BBOX[3] - _GRID_BBOX[1]) / grid.ROWS)
 
 
 def tile_transform(z, x, y):
     width = 2 * HALF_WORLD / (1 << z)
     west, north = x * width - HALF_WORLD, HALF_WORLD - y * width
     return Affine(width / SIZE, 0, west, 0, -width / SIZE, north)
+
+
+def overview_level(factors, pixel_size):
+    """Pick the coarsest stored overview no coarser than the display pixels."""
+    for index in range(len(factors) - 1, -1, -1):
+        if factors[index] * _GRID_PIXEL_SIZE <= pixel_size:
+            return index
+    return None
 
 
 def render_pixels(values, valid, layer, ramp, confidence=None):
@@ -64,11 +72,13 @@ def tile_png(runtime, layer, z, x, y):
 
     package = runtime.package
     index = package.indices[layer["band"]]
-    src = dataset(package.stack_path)
+    # WarpedVRT alone can read the native grid even for a zoomed-out tile.
+    overview = overview_level(package.manifest["overview_factors"], transform.a)
     options = dict(crs=WEB, transform=transform, width=SIZE, height=SIZE, src_nodata=grid.NODATA, nodata=grid.NODATA)
     # Independently clip to the country's nearest mask and to valid source cells,
     # so the bilinear image cannot bleed across country/no-data edges.
-    with rasterio.Env(GDAL_PAM_ENABLED="NO"):
+    with raster_env(package.stack_path):
+        src = dataset(package.stack_path, overview=overview)
         with WarpedVRT(src, resampling=Resampling.nearest, **options) as vrt:
             nearest, mask = vrt.read([index, package.indices["ethiopia_mask"]])
         valid = (mask == 1) & (nearest != grid.NODATA) & np.isfinite(nearest)
