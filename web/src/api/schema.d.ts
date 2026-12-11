@@ -164,7 +164,7 @@ export interface paths {
         /**
          * Backend health (DB, stack, version match)
          * @description Reports the manifest's stack hash and checks the serving inputs did
-         *     not change. For R2 rasters it uses a short-lived check of object
+         *     not change. For R2 inputs it uses a short-lived check of object
          *     metadata. If PostGIS is configured, checks that all four named
          *     datasets are reachable and loaded. A failing check returns 503.
          */

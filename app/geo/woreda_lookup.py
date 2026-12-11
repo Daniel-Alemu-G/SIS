@@ -17,21 +17,20 @@ class WoredaRecord:
     valid_on: str
 
 
-def read_lookup(path):
+def read_lookup(file):
     records, pcodes = {}, set()
-    with path.open(encoding="utf-8", newline="") as file:
-        for row in csv.DictReader(file):
-            number = int(row["raster_id"])
-            pcode = row["adm3_pcode"]
-            if not 0 < number <= 65535 or not pcode or number in records or pcode in pcodes:
-                raise ValueError(f"invalid or duplicate woreda raster ID/P-code: {number}/{pcode}")
-            if row["active"] not in {"0", "1"}:
-                raise ValueError(f"invalid active flag for woreda {pcode}")
-            pcodes.add(pcode)
-            records[number] = WoredaRecord(
-                number, pcode, row["adm3_name"], row["adm2_pcode"], row["adm2_name"],
-                row["adm1_pcode"], row["adm1_name"], row["source_version"], row["valid_on"],
-            ) if row["active"] == "1" else None
+    for row in csv.DictReader(file):
+        number = int(row["raster_id"])
+        pcode = row["adm3_pcode"]
+        if not 0 < number <= 65535 or not pcode or number in records or pcode in pcodes:
+            raise ValueError(f"invalid or duplicate woreda raster ID/P-code: {number}/{pcode}")
+        if row["active"] not in {"0", "1"}:
+            raise ValueError(f"invalid active flag for woreda {pcode}")
+        pcodes.add(pcode)
+        records[number] = WoredaRecord(
+            number, pcode, row["adm3_name"], row["adm2_pcode"], row["adm2_name"],
+            row["adm1_pcode"], row["adm1_name"], row["source_version"], row["valid_on"],
+        ) if row["active"] == "1" else None
     return records
 
 

@@ -23,21 +23,27 @@ Try `/api/health/`, `/api/layers/`, `/api/crops/`, `/api/meta/`, or `/api/point/
 
 ## Read rasters directly from R2
 
-Put the unchanged `common_stack_v2.tif` and the two native terrain TIFFs in a private R2 bucket. Upload them as raw TIFFs without `Content-Encoding`. Put all three under the same release prefix and use a new prefix for each release; never overwrite the objects a running backend is reading. On Heroku, set:
+Put the unchanged `common_stack_v2.tif` and the two native terrain TIFFs listed in [`dev.env.example`](dev.env.example) in a private R2 bucket. Upload the matching `data/processed/band_manifest.json` and `data/processed/woreda_id_lookup.csv` and the four JSON files in `data/serving/` alongside them. Upload the files without `Content-Encoding`. Keep all nine under the same release prefix and use a new prefix for each release; never overwrite the objects a running backend is reading. On Heroku, set:
 
 ```dotenv
 STACK_PATH=s3://cvis-runtime/releases/v2-release-001/common_stack_v2.tif
 DEM90_PATH=s3://cvis-runtime/releases/v2-release-001/ethiopia_copernicus_dem_90m.tif
 SLOPE90_PATH=s3://cvis-runtime/releases/v2-release-001/slope_albers_90m.tif
 SLOPE90_UNIT=percent
+MANIFEST_PATH=s3://cvis-runtime/releases/v2-release-001/band_manifest.json
+WOREDA_LOOKUP_PATH=s3://cvis-runtime/releases/v2-release-001/woreda_id_lookup.csv
+LAYERS_PATH=s3://cvis-runtime/releases/v2-release-001/layers.json
+FACTOR_LABELS_PATH=s3://cvis-runtime/releases/v2-release-001/factor_labels.json
+CROPS_META_PATH=s3://cvis-runtime/releases/v2-release-001/crops_meta.json
+ATTRIBUTION_PATH=s3://cvis-runtime/releases/v2-release-001/attribution.json
 R2_ENDPOINT_URL=https://ACCOUNT_ID.r2.cloudflarestorage.com
 AWS_ACCESS_KEY_ID=R2_READ_ONLY_ACCESS_KEY_ID
 AWS_SECRET_ACCESS_KEY=R2_READ_ONLY_SECRET_ACCESS_KEY
 ```
 
-Use bucket-scoped read-only R2 S3 credentials from Heroku config, not in source control or frontend variables. Both system GDAL and Rasterio need `/vsis3/` support (GDAL built with libcurl). The app uses HTTPS, path-style addressing and signing region `auto`. Local paths still work without R2 credentials. The matching manifest, lookup CSV, four presentation JSON files and `pipeline/grid.yaml` **still need to be local**. Use local TIFF paths for offline loaders, build commands and `check_backend`.
+Use bucket-scoped read-only R2 S3 credentials from Heroku config, not in source control or frontend variables. Both system GDAL and Rasterio need `/vsis3/` support (GDAL built with libcurl). The app uses HTTPS, path-style addressing and signing region `auto`. Each of the nine settings also accepts a local path. Keep [`pipeline/grid.yaml`](../pipeline/grid.yaml) with the deployed code as the canonical grid definition; it is not fetched from R2. Use local paths for offline loaders, build commands and `check_backend`.
 
-Startup compares R2 object sizes and ETags across validation and reads TIFF metadata without downloading the full files. Plot reports fetch native blocks by byte range, and zoomed-out tiles use the stack's built-in overviews. `/api/health/` caches the R2 metadata check for 15 seconds; failed raster reads return `503` rather than falling back to a local copy. In staging, start with no local TIFFs and check that raster `GET`s are ranged (`206`), including a cold low-zoom tile. Benchmark clicks against both native terrain TIFFs before deciding whether to convert them to COGs.
+At startup, each worker reads the JSON and CSV objects once into memory (up to 1 MiB per object), validates them and keeps the parsed data. TIFFs are still read by byte range. Plot reports fetch native blocks, and zoomed-out tiles use the stack's built-in overviews. Startup checks sizes and ETags, fails if a required object is missing or invalid, and never falls back to a local copy. `/api/health/` checks object metadata without re-downloading the files and caches the result for 15 seconds. Failed raster reads return `503`. In staging, start with none of the nine data files on disk and confirm that raster `GET`s are ranged (`206`), including a cold low-zoom tile. Benchmark clicks against both native terrain TIFFs before deciding whether to convert them to COGs.
 
 ## PostGIS data and validation
 
@@ -96,6 +102,6 @@ TEST_STACK_V2=data/processed/stack_v2_validation.json .venv/bin/python -m app.ma
 node --test app/assets/server.test.mjs
 ```
 
-Source the dev settings first. `TEST_STACK_V2` enables the real-stack tests, including bitwise batch/click agreement at the 42 accepted samples and 20 additional random cells. It also enables the loopback S3 test, which checks signed byte ranges and compares remote point and tile responses with local ones. The PostGIS tests run only when `DATABASE_URL` is set; for those use a disposable writer with permission to create, migrate and drop the separate Django test database. Keep the throttling and long-cache defaults for normal local operation; the limiter is per worker and not a substitute for a shared proxy limit.
+Source the dev settings first. `TEST_STACK_V2` enables the real-stack tests, including bitwise batch/click agreement at the 42 accepted samples and 20 additional random cells. It also enables the loopback S3 tests, which check signed byte ranges for TIFFs, one startup `GET` per JSON/CSV, and local/remote API response parity. The PostGIS tests run only when `DATABASE_URL` is set; for those use a disposable writer with permission to create, migrate and drop the separate Django test database. Keep the throttling and long-cache defaults for normal local operation; the limiter is per worker and not a substitute for a shared proxy limit.
 
 Neither fertilizer rates nor market locations are served pending approved sources. Unconfirmed licences and dates remain `TBD` in `/api/meta/`. No optional access raster bands were added, and the existing accepted package is unchanged.
