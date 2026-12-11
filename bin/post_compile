@@ -8,5 +8,17 @@ export CPATH="$apt_usr/include/gdal${CPATH:+:$CPATH}"
 export LIBRARY_PATH="$apt_lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export LD_LIBRARY_PATH="$apt_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
+for relative in blas/libblas.so.3 lapack/liblapack.so.3; do
+    if [[ ! -e "$apt_lib/$relative" ]]; then
+        echo "Missing $apt_lib/$relative; check the Apt buildpack log" >&2
+        exit 1
+    fi
+
+    target="$apt_lib/${relative##*/}"
+    if [[ ! -e "$target" ]]; then
+        ln -sfn "$relative" "$target"
+    fi
+done
+
 python -m pip install --no-deps "GDAL==$(gdal-config --version)"
 python -c 'from osgeo import gdal; import rasterio; assert "/vsis3/" in gdal.GetFileSystemsPrefixes(); print("Native GDAL:", gdal.VersionInfo("RELEASE_NAME"), "| Rasterio GDAL:", rasterio.__gdal_version__)'
