@@ -1,4 +1,5 @@
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
 import json
 import math
 import os
@@ -17,6 +18,7 @@ from PIL import Image
 import rasterio
 from rasterio.windows import Window
 
+from app.geo import views
 from app.geo.catalogue import layer_catalogue
 from app.geo.rasters import cell_at, dataset, read_cell, transformer, validate_terrain
 from app.geo.runtime import get_runtime, load_package
@@ -78,6 +80,26 @@ class StackApiUnitTests(SimpleTestCase):
         self.assertFalse(layers["missing"]["available"])
         self.assertNotIn("sg_n", layers)
         self.assertNotIn("TBD", json.dumps(layers))
+
+    def test_gdal_cache_log_is_opt_in(self):
+        with patch.dict(os.environ):
+            os.environ.pop("GDAL_CACHE_LOG", None)
+            out = StringIO()
+            with redirect_stdout(out):
+                views.log_gdal_cache("point")
+            self.assertEqual(out.getvalue(), "")
+        for disabled in ("0", "false", "off"):
+            with patch.dict(os.environ, {"GDAL_CACHE_LOG": disabled}):
+                out = StringIO()
+                with redirect_stdout(out):
+                    views.log_gdal_cache("tiles")
+                self.assertEqual(out.getvalue(), "")
+        with patch.dict(os.environ, {"GDAL_CACHE_LOG": "1"}):
+            out = StringIO()
+            with redirect_stdout(out):
+                views.log_gdal_cache("point")
+            self.assertIn("GDAL cache [point]:", out.getvalue())
+            self.assertIn("MB used", out.getvalue())
 
     @override_settings(SOIL_REQUESTS_PER_MINUTE=1)
     def test_throttle_returns_retry_after_and_does_not_log_query(self):

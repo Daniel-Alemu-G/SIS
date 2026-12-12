@@ -1,6 +1,7 @@
 """Read-only Django endpoints for stack v2."""
 
 import math
+import os
 
 from django.conf import settings
 from django.db import DatabaseError
@@ -14,6 +15,22 @@ from .rasters import cell_at, read_cell
 from .report import point_report
 from .runtime import get_runtime
 from .tiles import tile_png
+
+
+def log_gdal_cache(api):
+    """Print process-wide GDAL block-cache use when GDAL_CACHE_LOG is enabled."""
+    if os.environ.get("GDAL_CACHE_LOG", "").strip().lower() in ("", "0", "false", "no", "off"):
+        return
+    try:
+        from osgeo import gdal
+    except ImportError:
+        print(f"GDAL cache [{api}]: unavailable, osgeo bindings are not installed", flush=True)
+        return
+    try:
+        used, maximum = gdal.GetCacheUsed64(), gdal.GetCacheMax64()
+    except AttributeError:
+        used, maximum = gdal.GetCacheUsed() * 1024 ** 2, gdal.GetCacheMax() * 1024 ** 2
+    print(f"GDAL cache [{api}]: {used / 1024 ** 2:.1f} MB used / {maximum / 1024 ** 2:.1f} MB max", flush=True)
 
 
 def add_named_objects(report, lon, lat, woreda_id):
@@ -61,6 +78,7 @@ def point(request):
     except RasterioError:
         return error("raster_unavailable", "Raster report is temporarily unavailable.", 503)
     add_named_objects(report, lon, lat, bands["woreda_id"])
+    log_gdal_cache("point")
     return json_response(report)
 
 
@@ -152,6 +170,7 @@ def tile(request, version, layer_id, z, x, y):
         content = tile_png(runtime, layer, z, x, y)
     except RasterioError:
         return error("raster_unavailable", "Raster tile is temporarily unavailable.", 503)
+    log_gdal_cache("tiles")
     response = HttpResponse(content, content_type="image/png")
     response["Cache-Control"] = f"public, max-age={settings.TILE_CACHE_SECONDS}"
     return response
