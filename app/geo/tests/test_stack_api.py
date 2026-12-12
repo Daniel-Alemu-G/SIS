@@ -20,7 +20,7 @@ from rasterio.windows import Window
 
 from app.geo import views
 from app.geo.catalogue import layer_catalogue
-from app.geo.rasters import cell_at, dataset, read_cell, transformer, validate_terrain
+from app.geo.rasters import cell_at, dataset, gdal_cache_stats, raster_env, read_cell, transformer, validate_terrain
 from app.geo.runtime import get_runtime, load_package
 from app.geo.tiles import HALF_WORLD, render_pixels
 from config import grid
@@ -95,11 +95,42 @@ class StackApiUnitTests(SimpleTestCase):
                     views.log_gdal_cache("tiles")
                 self.assertEqual(out.getvalue(), "")
         with patch.dict(os.environ, {"GDAL_CACHE_LOG": "1"}):
-            out = StringIO()
-            with redirect_stdout(out):
-                views.log_gdal_cache("point")
-            self.assertIn("GDAL cache [point]:", out.getvalue())
-            self.assertIn("MB used", out.getvalue())
+            with patch.object(views, "gdal_cache_stats", return_value=(1024 ** 2, 64 * 1024 ** 2)):
+                out = StringIO()
+                with redirect_stdout(out):
+                    views.log_gdal_cache("point")
+            self.assertEqual(out.getvalue(), "GDAL cache [point]: 1.0 MB used / 64.0 MB max\n")
+            with patch.object(views, "gdal_cache_stats", return_value=(1024 ** 2, 786 * 1024 ** 2)):
+                out = StringIO()
+                with redirect_stdout(out):
+                    views.log_gdal_cache("point")
+            self.assertEqual(out.getvalue(), "GDAL cache [point]: 1.0 MB used / 64.0 MB max\n")
+            with override_settings(GDAL_CACHE_MAX_MB=0):
+                with patch.object(views, "gdal_cache_stats", return_value=(1024 ** 2, 786 * 1024 ** 2)):
+                    out = StringIO()
+                    with redirect_stdout(out):
+                        views.log_gdal_cache("point")
+            self.assertEqual(out.getvalue(), "GDAL cache [point]: 1.0 MB used / 786.0 MB max\n")
+            with patch.object(views, "gdal_cache_stats", return_value=None):
+                out = StringIO()
+                with redirect_stdout(out):
+                    views.log_gdal_cache("tiles")
+            self.assertIn("GDAL cache [tiles]: unavailable", out.getvalue())
+
+    def test_gdal_cache_stats_reads_rasterio_gdal_in_bytes(self):
+        stats = gdal_cache_stats()
+        if stats is None:
+            self.skipTest("rasterio's bundled GDAL library is not discoverable here")
+        used, maximum = stats
+        self.assertIsInstance(used, int)
+        self.assertGreaterEqual(used, 0)
+        self.assertGreater(maximum, 0)
+
+    def test_raster_env_bounds_the_gdal_cache(self):
+        with override_settings(GDAL_CACHE_MAX_MB=64):
+            self.assertEqual(raster_env("stack.tif").options["GDAL_CACHEMAX"], 64 * 1024 * 1024)
+        with override_settings(GDAL_CACHE_MAX_MB=0):
+            self.assertNotIn("GDAL_CACHEMAX", raster_env("stack.tif").options)
 
     @override_settings(SOIL_REQUESTS_PER_MINUTE=1)
     def test_throttle_returns_retry_after_and_does_not_log_query(self):

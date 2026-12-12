@@ -47,6 +47,7 @@ CORS_EXPOSE_HEADERS = ["X-Stack-Version", "Retry-After"]
 SOIL_REQUESTS_PER_MINUTE = int(os.environ.get("API_REQUESTS_PER_MINUTE", "60"))
 TILE_CACHE_SECONDS = int(os.environ.get("TILE_CACHE_SECONDS", "31536000"))
 TILE_MAX_ZOOM = 10
+GDAL_CACHE_MAX_MB = int(os.environ.get("GDAL_CACHE_MAX_MB", "64"))
 
 STACK_PATH = os.environ.get("STACK_PATH")
 MANIFEST_PATH = os.environ.get("MANIFEST_PATH")

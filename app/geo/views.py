@@ -11,7 +11,7 @@ from rasterio.errors import RasterioError
 from . import spatial
 from .catalogue import stats_layers
 from .http import endpoint, error, json_response
-from .rasters import cell_at, read_cell
+from .rasters import cell_at, gdal_cache_stats, read_cell
 from .report import point_report
 from .runtime import get_runtime
 from .tiles import tile_png
@@ -21,15 +21,14 @@ def log_gdal_cache(api):
     """Print process-wide GDAL block-cache use when GDAL_CACHE_LOG is enabled."""
     if os.environ.get("GDAL_CACHE_LOG", "").strip().lower() in ("", "0", "false", "no", "off"):
         return
-    try:
-        from osgeo import gdal
-    except ImportError:
-        print(f"GDAL cache [{api}]: unavailable, osgeo bindings are not installed", flush=True)
+    stats = gdal_cache_stats()
+    if stats is None:
+        print(f"GDAL cache [{api}]: unavailable, rasterio's GDAL library was not found", flush=True)
         return
-    try:
-        used, maximum = gdal.GetCacheUsed64(), gdal.GetCacheMax64()
-    except AttributeError:
-        used, maximum = gdal.GetCacheUsed() * 1024 ** 2, gdal.GetCacheMax() * 1024 ** 2
+    used, maximum = stats
+    if settings.GDAL_CACHE_MAX_MB > 0:
+        # The Env-scoped cap is restored after each read, so report the configured one.
+        maximum = settings.GDAL_CACHE_MAX_MB * 1024 ** 2
     print(f"GDAL cache [{api}]: {used / 1024 ** 2:.1f} MB used / {maximum / 1024 ** 2:.1f} MB max", flush=True)
 
 

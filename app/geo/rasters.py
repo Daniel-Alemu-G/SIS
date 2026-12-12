@@ -1,10 +1,13 @@
 """Read-only raster access. GDAL dataset handles are never shared across threads."""
 
+import ctypes
 from functools import lru_cache
 import math
 import os
+from pathlib import Path
 import threading
 
+from django.conf import settings
 import numpy as np
 from pyproj import CRS, Transformer
 import rasterio
@@ -21,7 +24,13 @@ _local = threading.local()
 
 def raster_env(path):
     # /vsis3/ signs with the AWS credentials in the process environment.
-    return rasterio.Env(session=DummySession(), **raster_options(path))
+    options = raster_options(path)
+    if settings.GDAL_CACHE_MAX_MB > 0:
+        # Bound the process-wide block cache instead of GDAL's 5%-of-RAM default,
+        # which can exceed a small dyno's memory limit. rasterio requires an int and
+        # GDAL >= 3.9 reads a bare GDAL_CACHEMAX value as bytes, so convert from MB.
+        options["GDAL_CACHEMAX"] = settings.GDAL_CACHE_MAX_MB * 1024 * 1024
+    return rasterio.Env(session=DummySession(), **options)
 
 
 def dataset(path, *, overview=None):
@@ -75,6 +84,23 @@ def read_cell(package, cell):
 @lru_cache(maxsize=8)
 def transformer(crs):
     return Transformer.from_crs(grid.CRS, crs, always_xy=True)
+
+
+def gdal_cache_stats():
+    """GDAL block-cache use and limit in bytes, from the GDAL rasterio reads through.
+
+    osgeo.gdal and rasterio can bundle different GDAL libraries in one process; only
+    rasterio's serves these reads, so its cache is the one that grows. The 64-bit
+    getters return bytes. Returns None when the library or the getters are missing.
+    """
+    try:
+        libraries = Path(rasterio.__file__).resolve().parent.parent / "rasterio.libs"
+        gdal = ctypes.CDLL(str(next(libraries.glob("libgdal*"))))
+        used, maximum = gdal.GDALGetCacheUsed64, gdal.GDALGetCacheMax64
+    except (OSError, StopIteration, AttributeError):
+        return None
+    used.restype = maximum.restype = ctypes.c_longlong
+    return used(), maximum()
 
 
 def sample_exact(path, lon, lat):
