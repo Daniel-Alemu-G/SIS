@@ -40,6 +40,7 @@ export function App() {
   const [readingFocus, setReadingFocus] = useState<ReportFocus>();
   const [lastCell, setLastCell] = useState<{ point: Point; cell: LocatedReport['cell'] }>();
   const [roads, setRoads] = useState(false);
+  const [introDim, setIntroDim] = useState(false);
   const [hadPlot, setHadPlot] = useState(false);
   const [notice, setNotice] = useState('');
   const dismissNotice = useRef<number | undefined>(undefined);
@@ -214,7 +215,7 @@ export function App() {
       <div className="map-shell">
         {data && bounds && <MapView bounds={bounds} assets={data.meta.display_assets} catalogue={data.layers} layer={activeLayer}
           initial={route.camera} initialPlot={selected} selected={selected} cell={samePoint(selected, lastCell?.point) ? lastCell?.cell : undefined}
-          roads={roads} controller={controller} onClick={point => inspect(point, false)}
+          roads={roads} controller={controller} onClick={point => inspect(point, false)} dimCountry={introDim}
           onMove={camera => write({ ...latest.current.route, camera }, true)} />}
         {mode === 'soil' && <ExplorerToolbar layers={layers} active={soilLayer} onLayer={changeRaster} roads={roads}
           reading={state.kind === 'ready' ? reading : undefined}
@@ -236,6 +237,7 @@ export function App() {
       {mode === 'viability' && data && crop && <CropMethod crop={crop} crops={data.crops.crops} disclaimer={data.meta.disclaimer} choose={changeCrop} />}
       {mode === 'viability' && crop?.id === 'chickpea' && <ChickpeaWarning />}
       <ReportPane mode={mode} heading={heading} peek={peek} focus={focus} tutorialReport={state.kind === 'ready' ? state.report : undefined}
+        tutorialReady={Boolean(data && bounds)} onIntroChange={setIntroDim}
         footer={mode === 'viability' && state.kind === 'ready' &&
         <button type="button" className="primary-button" onClick={() => switchTab('soil')}>{text.viability.openExplorer}</button>}>
         {state.kind === 'loading' && <Skeleton slow={state.slow} />}

@@ -83,7 +83,8 @@ function point(url: URL) {
 
 async function markTutorialsSeen(page: Page) {
   await page.addInitScript(() => {
-    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v2:${mode}`, 'done');
+    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v3:${mode}`, 'done');
+    localStorage.setItem('crop-viability-tutorial-v3:intro', 'done');
   });
 }
 
@@ -147,18 +148,19 @@ test('first visits teach the map layers, Plot explorer factors and the viability
   await page.goto('/explorer');
   const explorer = page.getByRole('dialog', { name: 'Plot explorer tutorial' });
   await expect(report(page).getByText(/Select a plot to see/)).toBeVisible();
-  await expect(explorer).toHaveCount(0);
+  await expect(explorer.getByText('Step 1 of 4')).toBeVisible();
+  await expect(explorer.getByText('Click anywhere on the map to see values')).toBeVisible();
   await enter(page, '39, 9');
-  await expect(explorer.getByText('Step 1 of 3')).toBeVisible();
+  await expect(explorer.getByText('Step 2 of 4')).toBeVisible();
   await expect(explorer.getByText(/Overall Soil quality, Rainfall, Drought/)).toBeVisible();
   await expect(explorer.getByRole('button', { name: 'Next' })).toBeFocused();
   await expectSpotlight(page, 'explorerLayers');
   await page.keyboard.press('Enter');
-  await expect(explorer.getByText('Step 2 of 3')).toBeVisible();
+  await expect(explorer.getByText('Step 3 of 4')).toBeVisible();
   await expect(explorer.getByText(/Select Show all factors/)).toBeVisible();
   await expectSpotlight(page, 'moreFactors', 'right');
   await page.keyboard.press('Enter');
-  await expect(explorer.getByText('Step 3 of 3')).toBeVisible();
+  await expect(explorer.getByText('Step 4 of 4')).toBeVisible();
   await expect(explorer.getByText(/coefficient of variation.*main rainy season.*15 years/)).toBeVisible();
   await expectSpotlight(page, 'climate', 'right');
   await explorer.getByRole('button', { name: 'Finish' }).click();

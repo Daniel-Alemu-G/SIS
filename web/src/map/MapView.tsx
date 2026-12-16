@@ -36,14 +36,16 @@ type Props = {
   controller: RefObject<MapController | null>;
   onClick: (point: Point) => void;
   onMove: (camera: FullCamera) => void;
+  dimCountry?: boolean;
 };
 
 const asLngLatBounds = ([west, south, east, north]: Bounds): LngLatBoundsLike => [[west, south], [east, north]];
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function MapView(props: Props) {
-  const { bounds, controller, layer, catalogue, roads, assets, selected, cell } = props;
+  const { bounds, controller, layer, catalogue, roads, assets, selected, cell, dimCountry } = props;
   const element = useRef<HTMLDivElement>(null);
+  const dimCanvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -233,6 +235,90 @@ export function MapView(props: Props) {
   }, [bounds, controller]);
 
   useEffect(() => {
+    const canvas = dimCanvas.current;
+    const map = mapRef.current;
+    const regions = assets?.regions;
+    if (!dimCountry || !canvas || !map || !regions) return;
+    const surface: HTMLCanvasElement = canvas;
+    const viewer: maplibregl.Map = map;
+    const controller = new AbortController();
+    const rings: number[][][] = [];
+    let frame = 0;
+    function draw() {
+      frame = 0;
+      const box = surface.getBoundingClientRect();
+      const width = box.width;
+      const height = box.height;
+      const ctx = surface.getContext('2d');
+      if (!ctx) return;
+      if (!width || !height || !rings.length) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, surface.width, surface.height);
+        return;
+      }
+      const ratio = window.devicePixelRatio || 1;
+      const widthPx = Math.round(width * ratio);
+      const heightPx = Math.round(height * ratio);
+      if (surface.width !== widthPx || surface.height !== heightPx) {
+        surface.width = widthPx;
+        surface.height = heightPx;
+      }
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(22, 39, 35, 0.56)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000000';
+      for (const ring of rings) {
+        ctx.beginPath();
+        ring.forEach(([lon, lat], index) => {
+          const point = viewer.project([lon, lat]);
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    function schedule() {
+      if (!frame) frame = window.requestAnimationFrame(draw);
+    }
+    fetch(regions, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : undefined)
+      .then((data: { features?: Array<{ geometry?: { type?: string; coordinates?: unknown } }> } | undefined) => {
+        if (!data?.features) return;
+        for (const feature of data.features) {
+          const geometry = feature.geometry;
+          if (geometry?.type === 'Polygon') {
+            const exterior = (geometry.coordinates as number[][][])[0];
+            if (exterior) rings.push(exterior);
+          } else if (geometry?.type === 'MultiPolygon') {
+            for (const polygon of geometry.coordinates as number[][][][]) {
+              if (polygon[0]) rings.push(polygon[0]);
+            }
+          }
+        }
+        schedule();
+      })
+      .catch(() => { /* Without boundary geometry the map stays undimmed. */ });
+    viewer.on('move', schedule);
+    viewer.on('resize', schedule);
+    schedule();
+    return () => {
+      controller.abort();
+      if (frame) window.cancelAnimationFrame(frame);
+      viewer.off('move', schedule);
+      viewer.off('resize', schedule);
+      const ctx = surface.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, surface.width, surface.height);
+      }
+    };
+  }, [dimCountry, assets?.regions]);
+
+  useEffect(() => {
     if (!mapRef.current || !styleReady.current || currentLayer.current === layer?.id) return;
     cancelNotice.current();
     setTileError(false);
@@ -255,7 +341,8 @@ export function MapView(props: Props) {
   }, [selected?.lon, selected?.lat, cell]);
 
   return <>
-    <div className="map-canvas" ref={element} aria-label={text.map.label} role="region" />
+    <div className="map-canvas" ref={element} data-tour-target="clickMap" aria-label={text.map.label} role="region" />
+    {dimCountry && <canvas className="country-dim" ref={dimCanvas} aria-hidden="true" />}
     {failure ? <div className="map-notice" role="alert">{text.map.unavailable}</div> :
       (loading || tileError || overlayError) && <div className="map-notice" role="status">
         {loading && !tileError && <span className="spinner" aria-hidden="true" />}

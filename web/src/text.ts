@@ -6,6 +6,10 @@ export const text = {
     progress: (step: number, total: number) => `Step ${step} of ${total}`,
     next: 'Next', finish: 'Finish', skip: 'Skip tutorial',
     steps: {
+      clickMap: {
+        heading: 'Click anywhere on the map to see values',
+        description: 'Choose any location inside Ethiopia to see soil and crop values for that 1 km cell. You can also search for a woreda, town or coordinates.',
+      },
       explorerSwitch: {
         heading: 'Switch to Plot explorer',
         description: 'Select Plot explorer to open the soil layers. Its map toolbar has Overall Soil quality, Rainfall and Drought buttons to change what the map shows.',

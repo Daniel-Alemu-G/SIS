@@ -6,8 +6,9 @@ import { Icon } from './shared';
 
 export type ReportFocus = { readingKey: string; attempt: number };
 
-export function ReportPane({ mode, heading, peek, footer, focus, tutorialReport, children }: {
-  mode: Mode; heading: string; peek: ReactNode; footer?: ReactNode; focus?: ReportFocus; tutorialReport?: LocatedReport; children: ReactNode;
+export function ReportPane({ mode, heading, peek, footer, focus, tutorialReport, tutorialReady, onIntroChange, children }: {
+  mode: Mode; heading: string; peek: ReactNode; footer?: ReactNode; focus?: ReportFocus; tutorialReport?: LocatedReport;
+  tutorialReady: boolean; onIntroChange?: (active: boolean) => void; children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
@@ -67,6 +68,7 @@ export function ReportPane({ mode, heading, peek, footer, focus, tutorialReport,
     <div className="report-peek" aria-live="polite">{peek}</div>
     <div className="report-scroll" id={id} ref={reportScroll} aria-live="polite">{children}</div>
     {footer && <footer className="report-footer">{footer}</footer>}
-    <ReportTutorial mode={mode} report={tutorialReport} pane={reportScroll} setExpanded={setExpanded} />
+    <ReportTutorial mode={mode} report={tutorialReport} ready={tutorialReady} pane={reportScroll} setExpanded={setExpanded}
+      onIntroChange={onIntroChange} />
   </aside>;
 }

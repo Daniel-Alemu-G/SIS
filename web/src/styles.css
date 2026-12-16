@@ -333,8 +333,12 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .chickpea-warning { width: min(28rem, calc(100vw - 2rem)); border-top: 4px solid #ae791b; }
 .chickpea-warning form { display: flex; justify-content: flex-end; margin-top: 1rem; }
 
-.report-tutorial { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; color: var(--ink); }
+.report-tutorial { position: fixed; inset: 0; z-index: 10; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; color: var(--ink); }
+.report-tutorial--intro { pointer-events: none; }
+.report-tutorial--intro .tour-card { pointer-events: auto; }
 .report-tutorial::backdrop { background: transparent; }
+.country-dim { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+.tour-card[data-arrow=none]::after { display: none; }
 .tour-spotlight { position: absolute; border-radius: .4rem; outline: 2px solid #a7dcd1; box-shadow: 0 0 0 200vmax #162723b8; pointer-events: none; }
 .tour-card { position: absolute; z-index: 1; left: 12px; top: 12px; width: min(21rem, calc(100% - 24px)); border: 1px solid var(--border); border-radius: .5rem; background: var(--paper); box-shadow: 0 5px 20px #14211b38; }
 .tour-card:not([data-arrow]) { visibility: hidden; }
