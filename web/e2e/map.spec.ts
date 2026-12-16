@@ -18,7 +18,7 @@ const layers = [
 ].map(row => ({ available: true, min: 0, max: 1, ramp: 'score', band: row.id, ...row }));
 const meta = {
   stack_version: 2, bounds: [33, 4, 47, 14],
-  display_assets: { regions: '/assets/v2/regions.geojson', woredas: '/assets/v2/woredas.geojson' },
+  display_assets: { regions: '/assets/v2/frontend/regions.geojson', woredas: '/assets/v2/frontend/woredas.geojson' },
   scoring: { score_classes: [25, 50, 70, 85], best_crop_min_score: 0.25 },
   attribution: ['SoilGrids', 'OpenStreetMap contributors'],
   sources: [{ id: 'soilgrids', name: 'SoilGrids', licence: 'TBD', date: 'TBD' }],
@@ -91,7 +91,7 @@ async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise
   const calls: URL[] = [];
   if (!options.firstVisit) await markTutorialsSeen(page);
   await page.route('https://tiles.openfreemap.org/**', route => route.abort());
-  await page.route('**/assets/v2/*.geojson', route => route.fulfill({ json: { type: 'FeatureCollection', features: [] } }));
+  await page.route('**/assets/v2/frontend/*.geojson', route => route.fulfill({ json: { type: 'FeatureCollection', features: [] } }));
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     switch (url.pathname) {

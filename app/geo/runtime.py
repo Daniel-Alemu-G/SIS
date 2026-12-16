@@ -87,6 +87,11 @@ def _load_package(source: InputPath, manifest, *, size: int | None = None):
     return Package(path, manifest, indices, {band["name"]: band for band in manifest["bands"]}, stack_v2.frozen_engine(manifest))
 
 
+def public_asset_base(version):
+    """Every browser-fetched asset lives under {ASSET_BASE_URL}/v{version}/frontend."""
+    return f"{settings.ASSET_BASE_URL.rstrip('/')}/v{version}/frontend"
+
+
 def load_raster_tiles(source: InputPath, package, layers, *, identities=None):
     """Validate the pre-rendered PMTiles manifest and compose versioned archive URLs."""
     manifest = read_json(source, identities=identities)
@@ -102,7 +107,7 @@ def load_raster_tiles(source: InputPath, package, layers, *, identities=None):
         raise ValueError("raster tile manifest layers must be an object")
     if not settings.ASSET_BASE_URL:
         raise ValueError("Set ASSET_BASE_URL to advertise the raster PMTiles host")
-    base = f"{settings.ASSET_BASE_URL.rstrip('/')}/v{package.version}/frontend"
+    base = public_asset_base(package.version)
     urls = {}
     for layer_id, entry in entries.items():
         layer = layers.get(layer_id)
@@ -190,7 +195,7 @@ def get_runtime(*, with_raster_tiles=True):
                 }, "sources": attribution["sources"], "attribution": [row["attribution"] for row in attribution["sources"]],
             "disclaimer": attribution["disclaimer"]}
         if settings.ASSET_BASE_URL:
-            base = f"{settings.ASSET_BASE_URL}/v{package.version}"
+            base = public_asset_base(package.version)
             meta["display_assets"] = {"roads": f"{base}/roads.pmtiles",
                                       "regions": f"{base}/eth_admin1_region.geojson",
                                       "woredas": f"{base}/eth_admin3_woreda.geojson"}

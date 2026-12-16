@@ -10,7 +10,7 @@
 <button id="detail">All roads + woredas (zoom 11)</button>
 <div id="map" style="height:80vh"></div>
 <script>
-  const base = new URLSearchParams(location.search).get('assets') ?? 'http://127.0.0.1:8081/assets/v2';
+  const base = new URLSearchParams(location.search).get('assets') ?? 'http://127.0.0.1:8081/assets/v2/frontend';
   const status = document.getElementById('status');
   const line = (id, source, color, extra) => ({
     id, source, type: 'line', paint: { 'line-color': color, 'line-width': 1.2 }, ...extra

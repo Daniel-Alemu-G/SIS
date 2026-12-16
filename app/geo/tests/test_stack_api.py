@@ -155,6 +155,11 @@ class StackApiUnitTests(SimpleTestCase):
                 with self.assertRaisesRegex(ValueError, "ASSET_BASE_URL"):
                     load_raster_tiles(path, package, layers)
 
+    def test_frontend_assets_share_one_versioned_base(self):
+        from app.geo.runtime import public_asset_base
+        with override_settings(ASSET_BASE_URL="https://assets.example/release/"):
+            self.assertEqual(public_asset_base(2), "https://assets.example/release/v2/frontend")
+
     def test_gdal_cache_log_is_opt_in(self):
         with patch.dict(os.environ):
             os.environ.pop("GDAL_CACHE_LOG", None)
@@ -342,16 +347,21 @@ class PublishedStackApiTests(SimpleTestCase):
         self.assertEqual(reliability["unit"], "%")
 
     def test_catalogues_health_and_removed_tile_endpoint(self):
-        layer_data = self.client.get("/api/layers/").json()
-        self.assertTrue(all(row["band"] in self.runtime.package.indices for row in layer_data["layers"] if row["available"]))
-        self.assertFalse(next(row for row in layer_data["layers"] if row["id"] == "best_crop")["available"])
-        self.assertNotIn("tiles", layer_data)
-        self.assertIsNone(layer_data["raster_tiles"])
-        self.assertEqual(layer_data["maxzoom"], settings.RASTER_TILES_MAX_ZOOM)
-        self.assertTrue(all("pmtiles" not in row for row in layer_data["layers"]))
-        self.assertEqual(self.client.get("/api/crops/").json()["default"], "teff")
-        self.assertEqual(self.client.get("/api/health/").json()["raster_sha256"], self.validation["raster_sha256"])
-        self.assertEqual(self.client.get("/tiles/v2/soil_score_overall/5/0/0.png").status_code, 404)
+        with override_settings(RASTER_TILES_MANIFEST_PATH=None, ASSET_BASE_URL=""):
+            get_runtime.cache_clear()
+            try:
+                layer_data = self.client.get("/api/layers/").json()
+                self.assertTrue(all(row["band"] in self.runtime.package.indices for row in layer_data["layers"] if row["available"]))
+                self.assertFalse(next(row for row in layer_data["layers"] if row["id"] == "best_crop")["available"])
+                self.assertNotIn("tiles", layer_data)
+                self.assertIsNone(layer_data["raster_tiles"])
+                self.assertEqual(layer_data["maxzoom"], settings.RASTER_TILES_MAX_ZOOM)
+                self.assertTrue(all("pmtiles" not in row for row in layer_data["layers"]))
+                self.assertEqual(self.client.get("/api/crops/").json()["default"], "teff")
+                self.assertEqual(self.client.get("/api/health/").json()["raster_sha256"], self.validation["raster_sha256"])
+                self.assertEqual(self.client.get("/tiles/v2/soil_score_overall/5/0/0.png").status_code, 404)
+            finally:
+                get_runtime.cache_clear()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "tampered.json"
             manifest = self.runtime.package.manifest

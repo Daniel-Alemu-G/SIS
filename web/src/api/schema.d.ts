@@ -931,13 +931,13 @@ export interface components {
              */
             attribution: string[];
             disclaimer: string;
-            /** @description Versioned URLs from ASSET_BASE_URL, when configured. Served outside Django. */
+            /** @description Versioned URLs from ASSET_BASE_URL, when configured. Served outside Django under `/v{N}/frontend/`. */
             display_assets?: {
-                /** @example /assets/v2/roads.pmtiles */
+                /** @example /assets/v2/frontend/roads.pmtiles */
                 roads?: string;
-                /** @example /assets/v2/eth_admin1_region.geojson */
+                /** @example /assets/v2/frontend/eth_admin1_region.geojson */
                 regions?: string;
-                /** @example /assets/v2/eth_admin3_woreda.geojson */
+                /** @example /assets/v2/frontend/eth_admin3_woreda.geojson */
                 woredas?: string;
             };
         };

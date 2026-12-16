@@ -75,7 +75,7 @@ export async function createAssetServer({ directory, version, origins = [], cach
       const plain = await openAsset(join(directory, name), opened);
       const ranged = name === 'roads.pmtiles';
       const gzip = ranged ? null : await openAsset(join(directory, `${name}.gz`), opened);
-      paths.set(`/assets/v${version}/${name}`, { type, ranged, plain, gzip });
+      paths.set(`/assets/v${version}/frontend/${name}`, { type, ranged, plain, gzip });
     }
     const frontend = join(directory, 'frontend');
     const names = await readdir(frontend).catch(error => {

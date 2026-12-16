@@ -24,7 +24,7 @@ The default development proxy sends `/api/` to `127.0.0.1:8000` and versioned `/
 
 ## Build and serve
 
-Run `npm run build` in `web/` and serve `dist/` as static files. Route `/explorer` and `/viability` to `index.html` on hard refresh. Proxy `/api/` to Django and versioned `/assets/` (including raster PMTiles under `/assets/v…/frontend/`) to the asset host. Preserve Range requests on the PMTiles routes. For separate origins, set `VITE_API_BASE_URL` at build time and advertise absolute asset URLs; then allow the frontend origin in Django and the object store CORS settings.
+Run `npm run build` in `web/` and serve `dist/` as static files. Route `/explorer` and `/viability` to `index.html` on hard refresh. Proxy `/api/` to Django and versioned `/assets/` (everything lives under `/assets/v…/frontend/`) to the asset host. Preserve Range requests on the PMTiles routes. For separate origins, set `VITE_API_BASE_URL` at build time and advertise absolute asset URLs; then allow the frontend origin in Django and the object store CORS settings.
 
 The basemap defaults to [OpenFreeMap Positron](https://openfreemap.org/quick_start/) with a reduced set of labels and the basemap's own roads hidden. It is a hosted service, not a downloaded project asset, and has [no uptime guarantee](https://openfreemap.org/tos/). Set `VITE_BASEMAP_STYLE_URL` to another attributed MapLibre style, or set it to an empty string to use a plain background. The advisory layers and the point report still work without this provider.
 

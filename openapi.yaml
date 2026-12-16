@@ -46,11 +46,11 @@ info:
     tile-cache-seconds: 31536000
     point-report-p95-ms-warm: 150
   x-static-assets:
-    - path: /assets/v2/roads.pmtiles
+    - path: /assets/v2/frontend/roads.pmtiles
       delivery: static host with HTTP Range support (minimal node server or object storage); not Django static serving
-    - path: /assets/v2/eth_admin1_region.geojson
+    - path: /assets/v2/frontend/eth_admin1_region.geojson
       delivery: simplified display copy, gzip and long-cache headers
-    - path: /assets/v2/eth_admin3_woreda.geojson
+    - path: /assets/v2/frontend/eth_admin3_woreda.geojson
       delivery: simplified display copy, gzip and long-cache headers; full-resolution polygons remain in PostGIS only
   x-database:
     note: |
@@ -1255,11 +1255,11 @@ components:
         disclaimer: {type: string}
         display_assets:
           type: object
-          description: Versioned URLs from ASSET_BASE_URL, when configured. Served outside Django.
+          description: Versioned URLs from ASSET_BASE_URL, when configured. Served outside Django under `/v{N}/frontend/`.
           properties:
-            roads: {type: string, example: '/assets/v2/roads.pmtiles'}
-            regions: {type: string, example: '/assets/v2/eth_admin1_region.geojson'}
-            woredas: {type: string, example: '/assets/v2/eth_admin3_woreda.geojson'}
+            roads: {type: string, example: '/assets/v2/frontend/roads.pmtiles'}
+            regions: {type: string, example: '/assets/v2/frontend/eth_admin1_region.geojson'}
+            woredas: {type: string, example: '/assets/v2/frontend/eth_admin3_woreda.geojson'}
 
     Health:
       type: object

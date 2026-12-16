@@ -37,7 +37,7 @@ test('serves only versioned assets with byte ranges, encoding negotiation and CO
     await rm(directory, { recursive: true });
   });
   const base = `http://127.0.0.1:${server.address().port}/assets`;
-  const url = `${base}/v2/roads.pmtiles`;
+  const url = `${base}/v2/frontend/roads.pmtiles`;
   const head = await fetch(url, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get('content-length'), String(road.length));
@@ -65,7 +65,7 @@ test('serves only versioned assets with byte ranges, encoding negotiation and CO
   assert.deepEqual(changed.body, road);
   assert.equal((await raw(url, { 'if-none-match': head.headers.get('etag') })).status, 304);
 
-  const boundary = `${base}/v2/eth_admin3_woreda.geojson`;
+  const boundary = `${base}/v2/frontend/eth_admin3_woreda.geojson`;
   const zipped = await raw(boundary, { 'accept-encoding': 'br, gzip;q=0.8' });
   const plain = await raw(boundary, { 'accept-encoding': 'gzip;q=0, *;q=1' });
   assert.equal(zipped.headers['content-encoding'], 'gzip');
@@ -73,8 +73,9 @@ test('serves only versioned assets with byte ranges, encoding negotiation and CO
   assert.deepEqual(gunzipSync(zipped.body), geojson);
   assert.deepEqual(plain.body, geojson);
   assert.notEqual(zipped.headers.etag, plain.headers.etag);
-  assert.equal((await fetch(`${base}/v1/roads.pmtiles`)).status, 404);
-  assert.equal((await fetch(`${base}/v2/eth_admin3_woreda.geojson.gz`)).status, 404);
+  assert.equal((await fetch(`${base}/v1/frontend/roads.pmtiles`)).status, 404);
+  assert.equal((await fetch(`${base}/v2/frontend/eth_admin3_woreda.geojson.gz`)).status, 404);
+  assert.equal((await fetch(`${base}/v2/roads.pmtiles`)).status, 404);
   assert.equal((await fetch(url, { method: 'POST' })).status, 405);
 });
 

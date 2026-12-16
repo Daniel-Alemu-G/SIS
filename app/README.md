@@ -23,7 +23,7 @@ Try `/api/health/`, `/api/layers/`, `/api/crops/`, `/api/meta/`, or `/api/point/
 
 ## Read rasters directly from R2
 
-Put the unchanged `common_stack_v2.tif` and the two native terrain TIFFs listed in [`../.env.example`](../.env.example) in a private R2 bucket. Upload the matching `data/processed/band_manifest.json` and `data/processed/woreda_id_lookup.csv` and the four JSON files in `data/serving/` alongside them. Upload the raster tile manifest and archives separately under `frontend/` as described below. Upload the files without `Content-Encoding`. Keep the serving objects under the same release prefix and use a new prefix for each release; never overwrite the objects a running backend is reading. On Heroku, set:
+Put the unchanged `common_stack_v2.tif` and the two native terrain TIFFs listed in [`../.env.example`](../.env.example) in a private R2 bucket. Upload the matching `data/processed/band_manifest.json` and `data/processed/woreda_id_lookup.csv` and the four JSON files in `data/serving/` alongside them. Upload the browser-fetched assets (`roads.pmtiles`, both boundary GeoJSONs, the raster archives and the manifest) under `release/v2/frontend/` as described below. Upload the files without `Content-Encoding`. Keep the serving objects under the same release prefix and use a new prefix for each release; never overwrite the objects a running backend is reading. On Heroku, set:
 
 ```dotenv
 STACK_PATH=s3://cvis-runtime/releases/v2-release-001/common_stack_v2.tif
@@ -93,7 +93,7 @@ ASSET_DIR=data/processed/display/v2 ASSET_VERSION=2 \
   node app/assets/server.mjs
 ```
 
-Use a supported Node.js LTS. The host defaults to `127.0.0.1:8081`, and serves only the three versioned assets plus any raster PMTiles in `frontend/`. `roads.pmtiles` contains `roads_main` at z4–8 and `roads_all` at z9–12; dense tiles can be thinned for display without changing the PostGIS roads. The archive is served as raw bytes with single-range HTTP 206 support. Both display-only GeoJSONs negotiate gzip. A build stages its work in `DISPLAY_WORK_DIR` and copies the validated files and `display_build.json` to `DISPLAY_OUTPUT_DIR/v2/`. Set `ASSET_BASE_URL=http://127.0.0.1:8081/assets` in Django to advertise these URLs via `/api/meta/` and `/api/layers/`. Restart the host after a rebuild. For deployed caches (default one year), don't replace the bytes behind a versioned URL without a cache purge or a new versioned base URL.
+Use a supported Node.js LTS. The host defaults to `127.0.0.1:8081`, and serves `roads.pmtiles`, the two boundary GeoJSONs and any raster PMTiles from `frontend/`, all under `/assets/v{N}/frontend/`. `roads.pmtiles` contains `roads_main` at z4–8 and `roads_all` at z9–12; dense tiles can be thinned for display without changing the PostGIS roads. The archive is served as raw bytes with single-range HTTP 206 support. Both display-only GeoJSONs negotiate gzip. A build stages its work in `DISPLAY_WORK_DIR` and copies the validated files and `display_build.json` to `DISPLAY_OUTPUT_DIR/v2/`. Set `ASSET_BASE_URL=http://127.0.0.1:8081/assets` in Django to advertise these URLs via `/api/meta/` and `/api/layers/`. Restart the host after a rebuild. For deployed caches (default one year), don't replace the bytes behind a versioned URL without a cache purge or a new versioned base URL.
 
 ### Raster map tiles (PMTiles)
 
@@ -104,6 +104,8 @@ Raster layers are pre-rendered offline into one PNG PMTiles archive per availabl
 ```
 
 The command uses the accepted stack through `get_runtime()`, writes intermediate MBTiles under `data/interim/tiles/v{N}/`, publishes `data/processed/tiles/v{N}/frontend/{layer_id}.{hash}.pmtiles`, and writes `data/serving/raster_tiles_manifest.json`. For local preview, pass `--output-dir data/processed/display` so the Node asset host (`ASSET_DIR=data/processed/display/v2`) serves the `frontend/` archives.
+
+Every browser-fetched asset is advertised under `{ASSET_BASE_URL}/v{N}/frontend/`: the raster archives from the manifest, and `roads.pmtiles` plus the two boundary GeoJSONs. The Node host maps its directory-root display files onto the same `/assets/v{N}/frontend/` URL prefix. Upload `roads.pmtiles`, both `.geojson` files, the `frontend/` archives and the manifest to `release/v{N}/frontend/` in R2.
 
 The renderer is built for speed on a workstation. `--jobs N` renders N layers in parallel worker processes, and `--gdal-cache-mb` sets the GDAL block cache per worker; leaving both unset sizes them from `MemAvailable`, keeping about 2 GB free so the machine does not swap. The builder also holds one GDAL environment open per layer, which avoids the 3.6x penalty seen when the serving-scale 64 MB cache was re-entered per tile. `--png-compress-level` defaults to 6; level 3 encodes about twice as fast and produces roughly 24% larger archives, while level 9 is very slow. Rendering all 32 layers at zoom 10 is roughly 18,000 seconds of single-process work, so expect roughly 40-60 minutes with six workers.
 

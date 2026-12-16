@@ -161,7 +161,8 @@ class PublishedRemoteRasterTests(SimpleTestCase):
     def remote_release(self, label, *, include_metadata=False):
         get_runtime.cache_clear()
         self.addCleanup(get_runtime.cache_clear)
-        metadata_settings = METADATA_SETTINGS if include_metadata else ()
+        optional = ("RASTER_TILES_MANIFEST_PATH",) if settings.RASTER_TILES_MANIFEST_PATH else ()
+        metadata_settings = (*METADATA_SETTINGS, *optional) if include_metadata else ()
         paths = {name: Path(getattr(settings, name)) for name in (*RASTER_SETTINGS, *metadata_settings)}
         keys = {name: f"/cvis-runtime/releases/{label}/{path.name}" for name, path in paths.items()}
         objects = {key: paths[name] for name, key in keys.items()}
@@ -183,7 +184,8 @@ class PublishedRemoteRasterTests(SimpleTestCase):
             self.assertEqual(runtime.signatures, {})
             self.assertTrue(runtime.package.stack_path.startswith("/vsis3/"))
             raster_keys = {keys[name] for name in RASTER_SETTINGS}
-            metadata_keys = {keys[name] for name in METADATA_SETTINGS}
+            optional = ("RASTER_TILES_MANIFEST_PATH",) if settings.RASTER_TILES_MANIFEST_PATH else ()
+            metadata_keys = {keys[name] for name in (*METADATA_SETTINGS, *optional)}
             for key in raster_keys:
                 self.assertIn(("HEAD", key, 200, 0), requests)
                 self.assertLess(sum(n for _, obj, _, n in requests if obj == key), objects[key].stat().st_size // 100)
