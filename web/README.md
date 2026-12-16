@@ -18,13 +18,13 @@ React and TypeScript (Vite). Both screens use one MapLibre map and read the exis
    npm run dev
    ```
 
-   Open <http://127.0.0.1:5173/explorer>. A real Ada’a test plot is `lon=38.995833&lat=8.620833`. Append `&z=8` to centre and zoom the map on that plot.
+   Open <http://127.0.0.1:5173/viability> (the root path redirects there). A real Ada’a test plot is `lon=38.995833&lat=8.620833`. Append `&z=8` to centre and zoom the map on that plot.
 
 The default development proxy sends `/api/` to `127.0.0.1:8000` and versioned `/assets/v…/` to `127.0.0.1:8081`. Override these with `API_UPSTREAM` and `ASSET_UPSTREAM` in `web/.env.local` as needed. Raster PMTiles URLs are absolute URLs returned by `/api/layers/`; local builds point them at the asset host. Stack-only mode still supports coordinate search, scores and rasters. Name search requires PostGIS; the roads toggle requires the archive advertised in `/api/meta/`.
 
 ## Build and serve
 
-Run `npm run build` in `web/` and serve `dist/` as static files. Route `/explorer` and `/viability` to `index.html` on hard refresh. Proxy `/api/` to Django and versioned `/assets/` (everything lives under `/assets/v…/frontend/`) to the asset host. Preserve Range requests on the PMTiles routes. For separate origins, set `VITE_API_BASE_URL` at build time and advertise absolute asset URLs; then allow the frontend origin in Django and the object store CORS settings.
+Run `npm run build` in `web/` and serve `dist/` as static files. Route `/explorer` and `/viability` to `index.html` on hard refresh; the root path redirects to `/viability`. Proxy `/api/` to Django and versioned `/assets/` (everything lives under `/assets/v…/frontend/`) to the asset host. Preserve Range requests on the PMTiles routes. For separate origins, set `VITE_API_BASE_URL` at build time and advertise absolute asset URLs; then allow the frontend origin in Django and the object store CORS settings.
 
 The basemap defaults to [OpenFreeMap Positron](https://openfreemap.org/quick_start/) with a reduced set of labels and the basemap's own roads hidden. It is a hosted service, not a downloaded project asset, and has [no uptime guarantee](https://openfreemap.org/tos/). Set `VITE_BASEMAP_STYLE_URL` to another attributed MapLibre style, or set it to an empty string to use a plain background. The advisory layers and the point report still work without this provider.
 

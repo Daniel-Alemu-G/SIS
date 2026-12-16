@@ -11,7 +11,7 @@ createRoot(document.getElementById('root')!).render(
       <Route element={<App />}>
         <Route path="explorer" />
         <Route path="viability" />
-        <Route path="*" element={<Navigate to="/explorer" replace />} />
+        <Route path="*" element={<Navigate to="/viability" replace />} />
       </Route>
     </Routes>
   </BrowserRouter>,

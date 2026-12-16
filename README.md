@@ -95,7 +95,7 @@ With PostGIS, point-in-polygon lookup gives the woreda, and `/api/search/` suppo
 
 ## Frontend
 
-The [web implementation](https://github.com/Daniel-Alemu-G/SIS/tree/feat/frontend-ui/web) uses React, TypeScript, Vite and MapLibre GL JS. `/explorer` and `/viability` share one map and preserve the selected location when switching modes. Coordinates, camera position and the active layer or crop are shareable in the URL. Legends come from the API’s layer catalogue. The map draws separate region and woreda overlays and can load PMTiles roads on demand. Its default OpenFreeMap Positron basemap is optional; the project layers and reports can work without it.
+The [web implementation](https://github.com/Daniel-Alemu-G/SIS/tree/feat/frontend-ui/web) uses React, TypeScript, Vite and MapLibre GL JS. `/explorer` and `/viability` share one map and preserve the selected location when switching modes; the root URL redirects to `/viability` (the crop viability mapper). Coordinates, camera position and the active layer or crop are shareable in the URL. Legends come from the API’s layer catalogue. The map draws separate region and woreda overlays and can load PMTiles roads on demand. Its default OpenFreeMap Positron basemap is optional; the project layers and reports can work without it.
 
 ## How to Run the Project Locally
 
@@ -170,6 +170,6 @@ npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/explorer>. Vite proxies `/api/` to Django on port 8000 and versioned `/assets/` requests, including raster PMTiles, to the Node service on port 8081. See the [frontend guide](https://github.com/Daniel-Alemu-G/SIS/blob/feat/frontend-ui/web/README.md) for proxy overrides, production builds and tests.
+Open <http://127.0.0.1:5173/viability> (the root path redirects there). Vite proxies `/api/` to Django on port 8000 and versioned `/assets/` requests, including raster PMTiles, to the Node service on port 8081. See the [frontend guide](https://github.com/Daniel-Alemu-G/SIS/blob/feat/frontend-ui/web/README.md) for proxy overrides, production builds and tests.
 
 ## Limitations
