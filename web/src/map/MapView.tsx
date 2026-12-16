@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import maplibregl from 'maplibre-gl';
-import type { LngLatBoundsLike } from 'maplibre-gl';
+import type { GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import type { Bounds, Catalogue, Layer, LocatedReport, Meta, Point } from '../api/client';
 import { clamp } from '../format';
 import { MAX_ZOOM, MIN_ZOOM, paddedBounds } from '../state/navigation';
 import type { Camera } from '../state/navigation';
 import { text } from '../text';
-import { basemapUrl, emptyStyle, loadBasemap, OPENFREEMAP, putBoundaries, RASTER, setCellOutline, setHighlight, setRaster, setRoads, WOREDA_HIT, accent } from './overlays';
+import { basemapUrl, emptyStyle, loadBasemap, OPENFREEMAP, putBoundaries, RASTER, clearRoads, roadsSourceUrl, setCellOutline, setHighlight, setRaster, setRoads, WOREDA_HIT, accent } from './overlays';
 
 const protocol = new Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
+const RETRY_MS = 2000;
 
 type FullCamera = Required<Camera>;
 export type MapController = {
@@ -53,6 +54,7 @@ export function MapView(props: Props) {
   const [loading, setLoading] = useState(false);
   const [tileError, setTileError] = useState(false);
   const [overlayError, setOverlayError] = useState<string>();
+  const cancelNotice = useRef<() => void>(() => {});
 
   useEffect(() => {
     const container = element.current;
@@ -132,14 +134,56 @@ export function MapView(props: Props) {
       setLoading(Boolean(state.layer?.pmtiles));
     }
     map.on('style.load', syncOverlays);
+    let noticeTimer: number | undefined;
+    const dismissNotice = () => {
+      if (noticeTimer !== undefined) {
+        window.clearTimeout(noticeTimer);
+        noticeTimer = undefined;
+      }
+    };
+    cancelNotice.current = dismissNotice;
+    const retrySource = (kind: 'tile' | 'roads' | 'boundaries') => {
+      const state = latest.current;
+      if (kind === 'tile') {
+        if (!state.layer?.pmtiles) return;
+        // The pmtiles Protocol caches each archive's header promise, so drop the
+        // failed archive before re-adding the source or the retry stays cached.
+        protocol.tiles.delete(state.layer.pmtiles);
+        setLoading(true);
+        setRaster(map, state.layer, state.catalogue, bounds);
+      } else if (kind === 'roads') {
+        const path = state.assets?.roads;
+        if (!path) return;
+        protocol.tiles.delete(roadsSourceUrl(path));
+        clearRoads(map);
+        setRoads(map, path, state.roads);
+      } else {
+        const assets = state.assets;
+        if (assets?.woredas) map.getSource<GeoJSONSource>('woredas')?.setData(assets.woredas);
+        if (assets?.regions) map.getSource<GeoJSONSource>('regions')?.setData(assets.regions);
+      }
+    };
+    const reportUnavailable = (kind: 'tile' | 'roads' | 'boundaries') => {
+      if (kind === 'tile') setTileError(true);
+      else setOverlayError(kind === 'roads' ? text.map.roadsError : text.map.boundaryError);
+      setLoading(false);
+      dismissNotice();
+      // Hide the notice after two seconds, then ask for the source again.
+      noticeTimer = window.setTimeout(() => {
+        noticeTimer = undefined;
+        if (kind === 'tile') setTileError(false);
+        else setOverlayError(undefined);
+        retrySource(kind);
+      }, RETRY_MS);
+    };
     map.on('sourcedataloading', event => { if (event.sourceId === RASTER) setLoading(true); });
     map.on('sourcedata', event => { if (event.sourceId === RASTER && event.isSourceLoaded) setLoading(false); });
     map.on('idle', () => setLoading(false));
     map.on('error', event => {
       const source = (event as typeof event & { sourceId?: string }).sourceId;
-      if (source === RASTER) { setTileError(true); setLoading(false); }
-      if (source === 'roads') setOverlayError(text.map.roadsError);
-      if (source === 'woredas' || source === 'regions') setOverlayError(text.map.boundaryError);
+      if (source === RASTER) reportUnavailable('tile');
+      else if (source === 'roads') reportUnavailable('roads');
+      else if (source === 'woredas' || source === 'regions') reportUnavailable('boundaries');
     });
     map.on('click', event => latest.current.onClick({ lon: event.lngLat.lng, lat: event.lngLat.lat }));
     map.on('moveend', () => {
@@ -173,6 +217,8 @@ export function MapView(props: Props) {
     }
     return () => {
       run.abort();
+      dismissNotice();
+      cancelNotice.current = () => {};
       window.clearTimeout(highlightTimer);
       resize.disconnect();
       canvas.removeEventListener('mouseleave', hidePopup);
@@ -188,7 +234,9 @@ export function MapView(props: Props) {
 
   useEffect(() => {
     if (!mapRef.current || !styleReady.current || currentLayer.current === layer?.id) return;
+    cancelNotice.current();
     setTileError(false);
+    setOverlayError(undefined);
     setLoading(Boolean(layer?.pmtiles));
     setRaster(mapRef.current, layer, catalogue, bounds);
     currentLayer.current = layer?.id;

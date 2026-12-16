@@ -95,11 +95,20 @@ export function setRaster(map: GLMap, layer: Layer | undefined, catalogue: Catal
   map.addLayer({ id: RASTER, type: 'raster', source: RASTER, paint: { 'raster-opacity': 0.8, 'raster-fade-duration': 150 } }, below);
 }
 
+export function roadsSourceUrl(path: string) {
+  return new URL(path, window.location.href).href;
+}
+
+export function clearRoads(map: GLMap) {
+  for (const id of ['roads-main', 'roads-all']) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource('roads')) map.removeSource('roads');
+}
+
 export function setRoads(map: GLMap, path: string | undefined, visible: boolean) {
   if (!path) return;
   if (!map.getSource('roads')) {
     if (!visible) return;
-    map.addSource('roads', { type: 'vector', url: `pmtiles://${new URL(path, window.location.href).href}` });
+    map.addSource('roads', { type: 'vector', url: `pmtiles://${roadsSourceUrl(path)}` });
     map.addLayer({ id: 'roads-main', type: 'line', source: 'roads', 'source-layer': 'roads_main', minzoom: 4, maxzoom: 9,
       paint: { 'line-color': '#50373b', 'line-opacity': 0.83, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.5, 9, 1.8] } }, 'plot-cell-fill');
     map.addLayer({ id: 'roads-all', type: 'line', source: 'roads', 'source-layer': 'roads_all', minzoom: 9,
