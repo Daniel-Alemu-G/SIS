@@ -51,7 +51,7 @@ export function ExplorerToolbar({ layers, active, onLayer, roads, onRoads, hasRo
       if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
     }} onKeyDown={event => { if (event.key === 'Escape' && open) { nutrientButton.current?.focus(); dismiss(); } }}>
       <div className="map-toolbar" role="toolbar" aria-label={text.map.toolbar}>
-        <div className="layer-radios" role="radiogroup" aria-label={text.map.rasterLayers} onKeyDown={arrow}>
+        <div className="layer-radios" role="radiogroup" data-tour-target="explorerLayers" aria-label={text.map.rasterLayers} onKeyDown={arrow}>
           <button className="plain-button" type="button" role="radio" aria-checked={active?.id === SOIL_LAYER}
             disabled={!layers.some(layer => layer.id === SOIL_LAYER)} onClick={() => { dismiss(); onLayer(SOIL_LAYER); }}>{text.map.overall}</button>
           <button className="plain-button nutrient-select" type="button" role="radio" ref={nutrientButton} aria-checked={Boolean(isNutrient)}

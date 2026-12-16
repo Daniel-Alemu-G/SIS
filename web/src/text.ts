@@ -6,6 +6,14 @@ export const text = {
     progress: (step: number, total: number) => `Step ${step} of ${total}`,
     next: 'Next', finish: 'Finish', skip: 'Skip tutorial',
     steps: {
+      explorerSwitch: {
+        heading: 'Switch to Plot explorer',
+        description: 'Select Plot explorer to open the soil layers. Its map toolbar has Overall Soil quality, Rainfall and Drought buttons to change what the map shows.',
+      },
+      explorerLayers: {
+        heading: 'Choose a map layer',
+        description: 'Use Overall Soil quality, Rainfall, Drought or the nutrient selector to change the map layer in one place.',
+      },
       moreFactors: {
         heading: 'See all soil factors',
         description: 'Select Show all factors to see more soil readings, including texture and any available micronutrient data.',

@@ -7,10 +7,10 @@ import { text } from '../text';
 
 type Step = keyof typeof text.tutorial.steps;
 const stepsByMode: Record<Mode, readonly Step[]> = {
-  soil: ['moreFactors', 'climate'],
-  viability: ['terrain'],
+  soil: ['explorerLayers', 'moreFactors', 'climate'],
+  viability: ['terrain', 'explorerSwitch'],
 };
-const keyFor = (mode: Mode) => `crop-viability-tutorial-v1:${mode}`;
+const keyFor = (mode: Mode) => `crop-viability-tutorial-v2:${mode}`;
 
 function hasFinished(mode: Mode) {
   try { return localStorage.getItem(keyFor(mode)) === 'done'; }
@@ -18,14 +18,17 @@ function hasFinished(mode: Mode) {
 }
 
 function findTarget(pane: HTMLElement, step: Step) {
-  return pane.querySelector<HTMLElement>(`[data-tour-target="${step}"]`);
+  // Some steps point at controls outside the report pane, such as the mode switch or map toolbar.
+  return pane.querySelector<HTMLElement>(`[data-tour-target="${step}"]`)
+    ?? document.querySelector<HTMLElement>(`[data-tour-target="${step}"]`);
 }
 
 type Rect = { left: number; top: number; width: number; height: number };
+type Clip = { left: number; top: number; right: number; bottom: number };
 type Side = 'left' | 'right' | 'top' | 'bottom';
 type Placement = { left: number; top: number; arrow: Side; offset: number };
 
-function visibleSpotlight(target: DOMRect, pane: DOMRect, width: number, height: number): Rect | undefined {
+function visibleSpotlight(target: DOMRect, pane: Clip, width: number, height: number): Rect | undefined {
   const padding = 5;
   const left = Math.max(0, pane.left, target.left - padding);
   const top = Math.max(0, pane.top, target.top - padding);
@@ -128,8 +131,9 @@ function SpotlightTutorial({ mode, step, index, total, pane, advance, skip }: {
     const card = popover.current;
     if (!scroller || !target || !card) return;
 
+    const inPane = scroller.contains(target);
     function reveal() {
-      if (!scroller || !target) return;
+      if (!scroller || !target || !inPane) return;
       const bounds = scroller.getBoundingClientRect();
       const focus = target.getBoundingClientRect();
       scroller.scrollTop += focus.top - bounds.top - Math.max(0, (bounds.height - focus.height) / 2);
@@ -138,10 +142,13 @@ function SpotlightTutorial({ mode, step, index, total, pane, advance, skip }: {
       if (!scroller || !target || !card) return;
       const width = window.innerWidth;
       const height = window.innerHeight;
-      let spotlight = visibleSpotlight(target.getBoundingClientRect(), scroller.getBoundingClientRect(), width, height);
+      const clip: Clip = inPane
+        ? scroller.getBoundingClientRect()
+        : { left: 0, top: 0, right: width, bottom: height };
+      let spotlight = visibleSpotlight(target.getBoundingClientRect(), clip, width, height);
       if (!spotlight) {
         reveal();
-        spotlight = visibleSpotlight(target.getBoundingClientRect(), scroller.getBoundingClientRect(), width, height);
+        spotlight = visibleSpotlight(target.getBoundingClientRect(), clip, width, height);
       }
       if (spotlight) setLayout({ spotlight, placement: positionCard(spotlight, card.getBoundingClientRect(), width, height) });
     }

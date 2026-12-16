@@ -206,6 +206,7 @@ export function App() {
       }} />
       <nav className="mode-switch" aria-label="Map view">
         {(['soil', 'viability'] as const).map(next => <a key={next} href={routeUrl(tabRoute(next, route, route.camera))}
+          data-tour-target={next === 'soil' ? 'explorerSwitch' : undefined}
           aria-current={mode === next ? 'page' : undefined} onClick={event => tabClick(event, next)}>{text.tabs[next]}</a>)}
       </nav>
     </header>

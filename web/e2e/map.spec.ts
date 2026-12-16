@@ -83,7 +83,7 @@ function point(url: URL) {
 
 async function markTutorialsSeen(page: Page) {
   await page.addInitScript(() => {
-    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v1:${mode}`, 'done');
+    for (const mode of ['soil', 'viability']) localStorage.setItem(`crop-viability-tutorial-v2:${mode}`, 'done');
   });
 }
 
@@ -129,10 +129,10 @@ async function enter(page: Page, text: string) {
   await search(page).press('Enter');
 }
 
-async function expectSpotlight(page: Page, key: string, arrow: 'right' | 'bottom') {
+async function expectSpotlight(page: Page, key: string, arrow?: 'left' | 'right' | 'top' | 'bottom') {
   const highlight = page.locator('.tour-spotlight');
   await expect(highlight).toBeVisible();
-  await expect(page.locator('.tour-card')).toHaveAttribute('data-arrow', arrow);
+  if (arrow) await expect(page.locator('.tour-card')).toHaveAttribute('data-arrow', arrow);
   const spot = await highlight.boundingBox();
   const target = await page.locator(`[data-tour-target="${key}"]`).boundingBox();
   if (!spot || !target) throw new Error('Expected a spotlight over the tutorial target');
@@ -142,19 +142,23 @@ async function expectSpotlight(page: Page, key: string, arrow: 'right' | 'bottom
   expect(spot.y + spot.height).toBeGreaterThanOrEqual(target.y + target.height - 1);
 }
 
-test('first visits teach the two Plot explorer steps and the separate Terrain step', async ({ page }) => {
+test('first visits teach the map layers, Plot explorer factors and the viability switch', async ({ page }) => {
   await fixture(page, { firstVisit: true });
   await page.goto('/explorer');
   const explorer = page.getByRole('dialog', { name: 'Plot explorer tutorial' });
   await expect(report(page).getByText(/Select a plot to see/)).toBeVisible();
   await expect(explorer).toHaveCount(0);
   await enter(page, '39, 9');
-  await expect(explorer.getByText('Step 1 of 2')).toBeVisible();
-  await expect(explorer.getByText(/Select Show all factors/)).toBeVisible();
+  await expect(explorer.getByText('Step 1 of 3')).toBeVisible();
+  await expect(explorer.getByText(/Overall Soil quality, Rainfall, Drought/)).toBeVisible();
   await expect(explorer.getByRole('button', { name: 'Next' })).toBeFocused();
+  await expectSpotlight(page, 'explorerLayers');
+  await page.keyboard.press('Enter');
+  await expect(explorer.getByText('Step 2 of 3')).toBeVisible();
+  await expect(explorer.getByText(/Select Show all factors/)).toBeVisible();
   await expectSpotlight(page, 'moreFactors', 'right');
   await page.keyboard.press('Enter');
-  await expect(explorer.getByText('Step 2 of 2')).toBeVisible();
+  await expect(explorer.getByText('Step 3 of 3')).toBeVisible();
   await expect(explorer.getByText(/coefficient of variation.*main rainy season.*15 years/)).toBeVisible();
   await expectSpotlight(page, 'climate', 'right');
   await explorer.getByRole('button', { name: 'Finish' }).click();
@@ -167,9 +171,13 @@ test('first visits teach the two Plot explorer steps and the separate Terrain st
   await expect(explorer).toHaveCount(0);
   await page.getByRole('link', { name: 'Crop viability mapper' }).click();
   const viability = page.getByRole('dialog', { name: 'Crop viability mapper tutorial' });
-  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(viability.getByText('Step 1 of 2')).toBeVisible();
   await expect(viability.getByText(/Scroll down the Score panel.*Terrain/)).toBeVisible();
   await expectSpotlight(page, 'terrain', 'right');
+  await viability.getByRole('button', { name: 'Next' }).click();
+  await expect(viability.getByText('Step 2 of 2')).toBeVisible();
+  await expect(viability.getByText(/Select Plot explorer/)).toBeVisible();
+  await expectSpotlight(page, 'explorerSwitch');
   await viability.getByRole('button', { name: 'Finish' }).click();
   await expect(viability).toBeHidden();
   await report(page).getByText('Terrain', { exact: true }).click();
@@ -185,7 +193,7 @@ test('waits for the chickpea warning on mobile and remembers skipping the tutori
   await expect(warning).toBeVisible();
   await expect(viability).toHaveCount(0);
   await warning.getByRole('button', { name: 'Got it' }).click();
-  await expect(viability.getByText('Step 1 of 1')).toBeVisible();
+  await expect(viability.getByText('Step 1 of 2')).toBeVisible();
   await expect(page.locator('.score-panel')).toHaveAttribute('data-expanded', 'true');
   await expectSpotlight(page, 'terrain', 'bottom');
   await page.keyboard.press('Escape');
