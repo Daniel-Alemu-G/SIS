@@ -7,7 +7,6 @@ export default defineConfig(({ mode }) => {
   const assets = env.ASSET_UPSTREAM || 'http://127.0.0.1:8081';
   const proxy = {
     '/api/': { target: api, changeOrigin: true },
-    '/tiles/': { target: api, changeOrigin: true },
     '^/assets/v[0-9]+/': { target: assets, changeOrigin: true },
   };
   return {

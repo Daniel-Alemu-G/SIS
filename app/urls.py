@@ -1,4 +1,4 @@
-from django.urls import path, re_path
+from django.urls import path
 
 from app.geo import views
 from app.geo.http import error
@@ -12,8 +12,6 @@ urlpatterns = [
     path("api/meta/", views.meta),
     path("api/health/", views.health),
     path("api/stats/woreda/", views.stats),
-    re_path(r"^tiles/v(?P<version>[0-9]{1,4})/(?P<layer_id>[a-z][a-z0-9_]{0,59})/"
-            r"(?P<z>[0-9]{1,2})/(?P<x>[0-9]{1,9})/(?P<y>[0-9]{1,9})\.png$", views.tile),
 ]
 
 

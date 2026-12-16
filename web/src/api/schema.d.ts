@@ -177,37 +177,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tiles/v{stack_version}/{layer_id}/{z}/{x}/{y}.png": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Versioned 256 px raster tile from the COG stack
-         * @description Looks up the layer in `layers.json`, resolves its band index from the
-         *     manifest, reads the tile (bilinear for continuous layers, nearest for
-         *     categorical, using built-in overviews at low zoom), rescales to the
-         *     layer's min/max, applies the colormap, makes nodata transparent, and
-         *     returns PNG with a long cache lifetime.
-         *     Layers with `fade_by_confidence` multiply alpha by the proposed factor
-         *     `0.3 + 0.7 * es_confidence`. Outside the stack extent a transparent
-         *     tile is returned. The version in the path prevents stale cached tiles
-         *     after a stack bump.
-         *
-         *     Native detail ends near zoom 7-8 (1 km cells); serving up to zoom 10
-         *     with frontend overzoom beyond that is proposed.
-         */
-        get: operations["getRasterTile"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -814,12 +783,30 @@ export interface components {
              */
             available: boolean;
             unavailable_reason?: string;
+            /**
+             * Format: uri
+             * @description Absolute URL of the pre-rendered PNG PMTiles archive for this layer.
+             *     Omitted when the stack has no archive or the tile manifest is not configured.
+             * @example https://assets.example.com/release/v2/frontend/soil_score_overall.a1b2c3d4e5f6.pmtiles
+             */
+            pmtiles?: string;
         };
         LayerCatalogue: {
             /** @example 2 */
             stack_version: number;
-            /** @example /tiles/v2/{layer_id}/{z}/{x}/{y}.png */
-            tiles: string;
+            /**
+             * @description Present when `RASTER_TILES_MANIFEST_PATH` is configured. Each available
+             *     layer carries its own absolute `pmtiles` URL. The web process never renders tiles.
+             */
+            raster_tiles?: {
+                /**
+                 * @example pmtiles
+                 * @enum {string}
+                 */
+                format: "pmtiles";
+                /** @example 10 */
+                maxzoom: number;
+            } | null;
             /** @example 10 */
             maxzoom: number;
             layers: components["schemas"]["LayerDescriptor"][];
@@ -1082,11 +1069,6 @@ export interface components {
          * @example 2
          */
         StackVersion: number;
-        /**
-         * @description Cache lifetime from `TILE_CACHE_SECONDS` (default 31536000).
-         * @example public, max-age=31536000
-         */
-        CacheControl: string;
     };
     pathItems: never;
 }
@@ -1327,67 +1309,6 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
-        };
-    };
-    getRasterTile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description Stack version embedded in the URL path (`v{N}`).
-                 * @example 2
-                 */
-                stack_version: number;
-                /**
-                 * @description Layer id from `layers.json` / `/api/layers/`.
-                 * @example soil_score_overall
-                 */
-                layer_id: string;
-                /**
-                 * @description Web Mercator zoom level. Maximum 10 is proposed.
-                 * @example 8
-                 */
-                z: number;
-                /** @example 155 */
-                x: number;
-                /** @example 85 */
-                y: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 256 x 256 PNG tile; transparent outside Ethiopia and where nodata. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["CacheControl"];
-                    "X-Stack-Version": components["headers"]["StackVersion"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/png": string;
-                };
-            };
-            /** @description Tile stack version, layer or tile coordinates are unavailable. */
-            404: {
-                headers: {
-                    "X-Stack-Version": components["headers"]["StackVersion"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "error": {
-                     *         "code": "unknown_layer",
-                     *         "message": "Tile layer is unavailable."
-                     *       }
-                     *     }
-                     */
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            503: components["responses"]["Unavailable"];
         };
     };
 }

@@ -1,6 +1,5 @@
 """Read-only checks against the local release and, when set, the loaded database."""
 
-from io import BytesIO
 import json
 from math import ceil, isclose
 from time import perf_counter
@@ -11,7 +10,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, connection
 from django.test import Client, override_settings
 import numpy as np
-from PIL import Image
 from rasterio.windows import Window
 
 from config import grid
@@ -204,10 +202,14 @@ class Command(BaseCommand):
                                        "FROM woreda WHERE pcode = %s", [west, south, east, north, approximate.pcode])
                         require(cursor.fetchone()[0], f"{name}: cell/point woreda discrepancy not on a boundary")
             self.stdout.write(f"{name}: report matches source reads")
-        tile = client.get(f"/tiles/v{version}/soil_score_overall/5/0/0.png")
-        require(tile.status_code == 200 and tile.headers["Content-Type"] == "image/png", "tile response failed")
-        image = Image.open(BytesIO(tile.content))
-        require(image.size == (256, 256) and not image.getchannel("A").getbbox(), "outside tile not transparent")
+        if runtime.raster_tiles:
+            missing = [key for key, layer in runtime.layers.items()
+                       if layer["available"] and key not in runtime.raster_tiles["layers"]]
+            require(not missing, f"raster tile manifest is missing layers: {', '.join(missing)}")
+            self.stdout.write(f"Raster PMTiles: {len(runtime.raster_tiles['layers'])} archive(s), "
+                              f"z0-{runtime.raster_tiles['maxzoom']} at {runtime.raster_tiles['base_url']}")
+        else:
+            self.stdout.write("Raster PMTiles: RASTER_TILES_MANIFEST_PATH is not configured")
         require(client.get("/api/search/", {"q": "x"}).status_code == 400, "search validation failed")
         if settings.POSTGIS_ENABLED:
             search = client.get("/api/search/", {"q": "Bahir Dar"})

@@ -5,7 +5,6 @@ import os
 
 from django.conf import settings
 from django.db import DatabaseError
-from django.http import HttpResponse
 from rasterio.errors import RasterioError
 
 from . import spatial
@@ -14,7 +13,6 @@ from .http import endpoint, error, json_response
 from .rasters import cell_at, gdal_cache_stats, read_cell
 from .report import point_report
 from .runtime import get_runtime
-from .tiles import tile_png
 
 
 def log_gdal_cache(api):
@@ -118,9 +116,18 @@ def stats(request):
 @endpoint()
 def layers(request):
     runtime = get_runtime()
-    version = runtime.package.version
-    return json_response({"stack_version": version, "tiles": f"/tiles/v{version}/{{layer_id}}/{{z}}/{{x}}/{{y}}.png",
-                          "maxzoom": settings.TILE_MAX_ZOOM, "layers": list(runtime.layers.values()), "ramps": runtime.ramps})
+    tiles = runtime.raster_tiles
+    urls = tiles["layers"] if tiles else {}
+    maxzoom = tiles["maxzoom"] if tiles else settings.RASTER_TILES_MAX_ZOOM
+    catalogue = []
+    for layer in runtime.layers.values():
+        item = dict(layer)
+        if url := urls.get(layer["id"]):
+            item["pmtiles"] = url
+        catalogue.append(item)
+    return json_response({"stack_version": runtime.package.version,
+                          "raster_tiles": {"format": "pmtiles", "maxzoom": maxzoom} if tiles else None,
+                          "maxzoom": maxzoom, "layers": catalogue, "ramps": runtime.ramps})
 
 
 @endpoint()
@@ -152,24 +159,3 @@ def health(request):
             state["database"] = "unavailable"
         ready &= state["database"] == "ok"
     return json_response({"status": "ok" if ready else "unavailable", **state}, 200 if ready else 503)
-
-
-@endpoint()
-def tile(request, version, layer_id, z, x, y):
-    runtime = get_runtime()
-    version, z, x, y = map(int, (version, z, x, y))
-    if version != runtime.package.version:
-        return error("unknown_stack_version", "Tile stack version is unavailable.", 404)
-    layer = runtime.layers.get(layer_id)
-    if layer is None or not layer["available"]:
-        return error("unknown_layer", "Tile layer is unavailable.", 404)
-    if z > settings.TILE_MAX_ZOOM or x >= 1 << z or y >= 1 << z:
-        return error("invalid_tile", "Tile coordinates are outside the supported zoom or tile grid.", 404)
-    try:
-        content = tile_png(runtime, layer, z, x, y)
-    except RasterioError:
-        return error("raster_unavailable", "Raster tile is temporarily unavailable.", 503)
-    log_gdal_cache("tiles")
-    response = HttpResponse(content, content_type="image/png")
-    response["Cache-Control"] = f"public, max-age={settings.TILE_CACHE_SECONDS}"
-    return response

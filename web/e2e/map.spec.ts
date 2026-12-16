@@ -28,7 +28,6 @@ const searchLabel = 'Search for a woreda, administrative centre or coordinates';
 const search = (page: Page) => page.getByRole('combobox', { name: searchLabel });
 const report = (page: Page) => page.locator('.report-scroll');
 const sample = { lon: 39, lat: 9 };
-const testTile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
 
 function point(url: URL) {
   const lon = Number(url.searchParams.get('lon'));
@@ -92,14 +91,13 @@ async function fixture(page: Page, options: { failOnce?: boolean; slow?: Promise
   const calls: URL[] = [];
   if (!options.firstVisit) await markTutorialsSeen(page);
   await page.route('https://tiles.openfreemap.org/**', route => route.abort());
-  await page.route('**/tiles/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: testTile }));
   await page.route('**/assets/v2/*.geojson', route => route.fulfill({ json: { type: 'FeatureCollection', features: [] } }));
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     switch (url.pathname) {
       case '/api/meta/': await route.fulfill({ json: meta }); break;
       case '/api/crops/': await route.fulfill({ json: { stack_version: 2, default: 'teff', crops } }); break;
-      case '/api/layers/': await route.fulfill({ json: { stack_version: 2, maxzoom: 10, tiles: '/tiles/v2/{layer_id}/{z}/{x}/{y}.png',
+      case '/api/layers/': await route.fulfill({ json: { stack_version: 2, maxzoom: 10, raster_tiles: null,
         layers, ramps: { score: { stops: [[0, '#ba3b21'], [0.5, '#e9b207'], [1, '#20603c']] } } } }); break;
       case '/api/search/': {
         const q = url.searchParams.get('q')?.toLowerCase();
@@ -470,11 +468,11 @@ test('score explanations work with mouse and keyboard and all viability tiers sh
   await expect(quality.getByText(/^Basic estimate/)).toBeVisible();
 });
 
-test('live v2 stack, raster tiles, road byte ranges and layer switching', async ({ page }) => {
-  test.skip(process.env.SOIL_LIVE !== '1', 'requires the running Django and Node asset services');
+test('live v2 stack, raster PMTiles, road byte ranges and layer switching', async ({ page }) => {
+  test.skip(process.env.SOIL_LIVE !== '1', 'requires the running Django and asset services');
   test.setTimeout(60_000);
   await markTutorialsSeen(page);
-  const tile = page.waitForResponse(response => /\/tiles\/v\d+\/soil_score_overall\//.test(response.url()) && response.status() === 200);
+  const tile = page.waitForResponse(response => /\/frontend\/.*\.pmtiles/.test(response.url()) && response.status() < 300);
   await page.goto('/explorer?lon=38.995833&lat=8.620833&z=8');
   await tile;
   await expect(report(page).getByText('Best crop for this plot')).toBeVisible();

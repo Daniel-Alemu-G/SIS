@@ -129,7 +129,7 @@ export function MapView(props: Props) {
       setRoads(map, state.assets?.roads, state.roads);
       setCellOutline(map, state.cell);
       styleReady.current = true;
-      setLoading(Boolean(state.layer));
+      setLoading(Boolean(state.layer?.pmtiles));
     }
     map.on('style.load', syncOverlays);
     map.on('sourcedataloading', event => { if (event.sourceId === RASTER) setLoading(true); });
@@ -189,7 +189,7 @@ export function MapView(props: Props) {
   useEffect(() => {
     if (!mapRef.current || !styleReady.current || currentLayer.current === layer?.id) return;
     setTileError(false);
-    setLoading(Boolean(layer));
+    setLoading(Boolean(layer?.pmtiles));
     setRaster(mapRef.current, layer, catalogue, bounds);
     currentLayer.current = layer?.id;
   }, [layer, catalogue, bounds]);

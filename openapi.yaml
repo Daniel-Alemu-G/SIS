@@ -8,11 +8,11 @@ info:
     a database; PostGIS adds exact woreda lookup, search, nearest-feature reports
     and precomputed woreda means. This contract does not imply a public deployment.
 
-    Architecture: the browser reads raster tiles from the versioned COG stack,
-    PMTiles/simplified GeoJSON from static hosts (not through Django), and JSON
-    reports from this API. Heavy processing is offline. A request never
-    computes a map layer; soil scores and per-crop viability rasters are
-    precomputed and only read at request time.
+    Architecture: the browser reads pre-rendered PNG PMTiles from versioned
+    object storage, PMTiles/simplified GeoJSON from static hosts (not through
+    Django), and JSON reports from this API. Heavy processing is offline. A
+    request never computes a map layer; soil scores and per-crop viability
+    rasters are precomputed and only read at request time.
 
     Conventions:
       * JSON uses snake_case. Coordinates are `lon`/`lat` decimal degrees
@@ -30,7 +30,7 @@ info:
       * Paths and options are supplied by environment variables, never
         hardcoded: DATABASE_URL, STACK_PATH, MANIFEST_PATH, DEM90_PATH,
         SLOPE90_PATH, SLOPE90_UNIT, LAYERS_PATH, ATTRIBUTION_PATH,
-        TILE_CACHE_SECONDS, CORS_ALLOWED_ORIGINS.
+        ASSET_BASE_URL, RASTER_TILES_MANIFEST_PATH, CORS_ALLOWED_ORIGINS.
 
     Defaults from the source spec are implemented for local testing, not a
     decision to publish data or deploy the service.
@@ -93,6 +93,7 @@ info:
       load_samples: 'ethiosis.csv; cleans blank/non-positive/extreme values, averages identical coordinates, batches of 5,000'
       build_woreda_stats: 'stack + woreda_id band; mean and valid cell count per woreda per layer'
       build_display_assets: 'Tippecanoe PMTiles v3 and simplified GeoJSON from the loaded roads/woredas and supplied regions'
+      build_raster_tiles: 'Offline PNG PMTiles per available layer from the accepted stack, plus the versioned raster tile manifest'
       check_backend: 'DB counts, EXPLAIN index use, stack/manifest versions, 5 known points through the API'
   x-acceptance-criteria:
     - 'Point report on Addis Ababa, Bahir Dar, an Afar lowland point and a point outside Ethiopia matches direct raster/manual DB reads.'
@@ -100,7 +101,7 @@ info:
     - 'Batch equals click: soil quality, overall soil and per-crop viability agree at 42 accepted and 20 additional random cells.'
     - 'No EthioSIS coverage returns tier basic with null es_* values.'
     - 'EXPLAIN shows index scans for every nearest-feature query.'
-    - 'Tiles are 256 x 256 PNG, transparent outside Ethiopia/nodata, correct cache header and versioned URL.'
+    - 'Raster map tiles are pre-rendered 256 x 256 PNG PMTiles, transparent outside Ethiopia/nodata, served from versioned object storage with the stack version in the path.'
     - 'Every non-hidden layer id has a band in the manifest.'
     - 'Point report p95 < 150 ms warm (proposed target).'
     - 'Invalid lon/lat, unknown crop, short search and outside-Ethiopia points return the documented error JSON.'
@@ -111,7 +112,7 @@ info:
 
 servers:
   - url: /
-    description: Same-origin deployment; JSON API is under `/api/` and tiles under `/tiles/`.
+    description: Same-origin deployment; the JSON API is under `/api/` and raster PMTiles are served by object storage.
 
 security: []
 
@@ -126,8 +127,6 @@ tags:
     description: Precomputed woreda aggregates for choropleths.
   - name: Operations
     description: Backend health check.
-  - name: Tiles
-    description: Versioned raster tiles rendered from the COG stack.
 
 paths:
   /api/point/:
@@ -381,76 +380,6 @@ paths:
                  stack: ok
                  database: unavailable
 
-  /tiles/v{stack_version}/{layer_id}/{z}/{x}/{y}.png:
-    get:
-      tags: [Tiles]
-      operationId: getRasterTile
-      summary: Versioned 256 px raster tile from the COG stack
-      description: |
-        Looks up the layer in `layers.json`, resolves its band index from the
-        manifest, reads the tile (bilinear for continuous layers, nearest for
-        categorical, using built-in overviews at low zoom), rescales to the
-        layer's min/max, applies the colormap, makes nodata transparent, and
-        returns PNG with a long cache lifetime.
-        Layers with `fade_by_confidence` multiply alpha by the proposed factor
-        `0.3 + 0.7 * es_confidence`. Outside the stack extent a transparent
-        tile is returned. The version in the path prevents stale cached tiles
-        after a stack bump.
-
-        Native detail ends near zoom 7-8 (1 km cells); serving up to zoom 10
-        with frontend overzoom beyond that is proposed.
-      x-proposed: true
-      parameters:
-        - name: stack_version
-          in: path
-          required: true
-          description: Stack version embedded in the URL path (`v{N}`).
-          schema: {type: integer, minimum: 1}
-          example: 2
-        - name: layer_id
-          in: path
-          required: true
-          description: Layer id from `layers.json` / `/api/layers/`.
-          schema: {type: string, minLength: 1}
-          example: soil_score_overall
-        - name: z
-          in: path
-          required: true
-          description: Web Mercator zoom level. Maximum 10 is proposed.
-          schema: {type: integer, minimum: 0, maximum: 10}
-          example: 8
-        - name: x
-          in: path
-          required: true
-          schema: {type: integer, minimum: 0}
-          example: 155
-        - name: y
-          in: path
-          required: true
-          schema: {type: integer, minimum: 0}
-          example: 85
-      responses:
-        '200':
-          description: 256 x 256 PNG tile; transparent outside Ethiopia and where nodata.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/CacheControl'
-            X-Stack-Version:
-              $ref: '#/components/headers/StackVersion'
-          content:
-            image/png:
-              schema: {type: string, format: binary}
-        '404':
-          description: Tile stack version, layer or tile coordinates are unavailable.
-          headers:
-            X-Stack-Version: {$ref: '#/components/headers/StackVersion'}
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Error'}
-              example: {error: {code: unknown_layer, message: Tile layer is unavailable.}}
-        '503':
-          $ref: '#/components/responses/Unavailable'
-
 components:
 
   parameters:
@@ -526,10 +455,6 @@ components:
         Stack version of the served data, validated against the manifest at startup.
       schema: {type: integer, minimum: 1}
       example: 2
-    CacheControl:
-      description: Cache lifetime from `TILE_CACHE_SECONDS` (default 31536000).
-      schema: {type: string}
-      example: public, max-age=31536000
 
   responses:
     BadRequest:
@@ -1188,14 +1113,30 @@ components:
           default: true
           description: False if the band, palette or display range is unavailable.
         unavailable_reason: {type: string}
+        pmtiles:
+          type: string
+          format: uri
+          description: |
+            Absolute URL of the pre-rendered PNG PMTiles archive for this layer.
+            Omitted when the stack has no archive or the tile manifest is not configured.
+          example: https://assets.example.com/release/v2/frontend/soil_score_overall.a1b2c3d4e5f6.pmtiles
 
     LayerCatalogue:
       type: object
-      required: [stack_version, tiles, maxzoom, layers, ramps]
+      required: [stack_version, maxzoom, layers, ramps]
       properties:
         stack_version: {type: integer, example: 2}
-        tiles: {type: string, example: '/tiles/v2/{layer_id}/{z}/{x}/{y}.png'}
-        maxzoom: {type: integer, example: 10}
+        raster_tiles:
+          type: object
+          nullable: true
+          description: |
+            Present when `RASTER_TILES_MANIFEST_PATH` is configured. Each available
+            layer carries its own absolute `pmtiles` URL. The web process never renders tiles.
+          required: [format, maxzoom]
+          properties:
+            format: {type: string, enum: [pmtiles], example: pmtiles}
+            maxzoom: {type: integer, minimum: 0, example: 10}
+        maxzoom: {type: integer, minimum: 0, example: 10}
         layers:
           type: array
           items: {$ref: '#/components/schemas/LayerDescriptor'}

@@ -91,7 +91,7 @@ The read-only [Django and GeoDjango API](openapi.yaml) validates the accepted v2
 
 With PostGIS, point-in-polygon lookup gives the woreda, and `/api/search/` supports woreda and administrative-centre name search. The API finds the nearest road, main road, capital and EthioSIS sample by using GiST-indexed geography `<->` neighbours to bound the search. It checks candidates within that bound with `ST_DWithin` and ranks them by spheroidal distance in kilometres. These are straight-line distances, not routes. An unnamed road can show its nearest capital as derived context, not as an official road name. The capitals do not represent all towns.
 
-`/api/layers/` supplies the versioned PNG tile URL, layer list and colour ramps. Django renders 256 px Web Mercator tiles from precomputed bands: bilinear for continuous layers, nearest neighbour for categorical layers, with a nearest-neighbour country mask. A separate [Node.js service](app/assets/server.mjs) serves the boundary GeoJSONs and supports HTTP Range requests for PMTiles, so the browser can read just the parts it needs.
+`/api/layers/` supplies the layer list, colour ramps and a versioned absolute URL for each layer’s pre-rendered PNG PMTiles archive. An offline build renders 256 px Web Mercator tiles from precomputed bands into those archives, including transparent tiles outside Ethiopia and where nodata, and writes a manifest that Django validates at startup. The web process only serves JSON; the browser reads raster PMTiles directly from object storage. A separate [Node.js service](app/assets/server.mjs) serves the boundary GeoJSONs and supports HTTP Range requests for PMTiles locally, so the browser can read just the parts it needs.
 
 ## Frontend
 
@@ -127,7 +127,7 @@ Then build the v2 candidate with `.venv/bin/python pipeline/phase2_build/build_s
 
 ### Building the database
 
-PostGIS is optional for raster layers and coordinate reports, but required for name search, road and sample lookups, and woreda statistics. Create a local PostgreSQL database with `postgis` and `pg_trgm` available. Load a private environment file based on [`app/dev.env.example`](app/dev.env.example) before running the commands below. Set `DATABASE_URL` to a loader role, then switch to a read-only role for serving; see the [backend guide](app/README.md) for grants and audit details.
+PostGIS is optional for raster layers and coordinate reports, but required for name search, road and sample lookups, and woreda statistics. Create a local PostgreSQL database with `postgis` and `pg_trgm` available. Load a private environment file based on [`.env.example`](.env.example) before running the commands below. Set `DATABASE_URL` to a loader role, then switch to a read-only role for serving; see the [backend guide](app/README.md) for grants and audit details.
 
 ```sh
 export DATABASE_URL='postgresql://YOUR_LOADER_ROLE@localhost/soil_phase3'
@@ -139,11 +139,11 @@ export DATABASE_URL='postgresql://YOUR_LOADER_ROLE@localhost/soil_phase3'
 .venv/bin/python -m app.manage build_woreda_stats
 ```
 
-With the database loaded, install Tippecanoe and `tile-join` with PMTiles v3 support, then run `.venv/bin/python -m app.manage build_display_assets` to create boundaries and roads in `data/processed/display/v2/`.
+With the database loaded, install Tippecanoe and `tile-join` with PMTiles v3 support, then run `.venv/bin/python -m app.manage build_display_assets` to create boundaries and roads in `data/processed/display/v2/`. Raster map tiles are a separate offline build: install `go-pmtiles` and run `.venv/bin/python -m app.manage build_raster_tiles` to render one PNG PMTiles archive per available layer.
 
 ### Running the backend and the frontend
 
-Copy [`app/dev.env.example`](app/dev.env.example) to a private `.env` and adjust the paths. In stack-only mode, leave `DATABASE_URL` unset. To show locally built boundaries and roads, also set `ASSET_BASE_URL=/assets` in the Django environment so the UI can use Vite’s asset proxy.
+Copy [`.env.example`](.env.example) to a private `.env` and adjust the paths. In stack-only mode, leave `DATABASE_URL` unset. To show locally built boundaries, roads and raster tiles, also set `ASSET_BASE_URL=/assets` and `RASTER_TILES_MANIFEST_PATH=data/serving/raster_tiles_manifest.json` in the Django environment so the UI can use Vite’s asset proxy. Build the raster archives offline with `.venv/bin/python -m app.manage build_raster_tiles --output-dir data/processed/display` after installing the `go-pmtiles` release binary (`PMTILES_PATH` if not on `PATH`) so the Node asset host serves them; for production, use the default `data/processed/tiles` output and upload the archives and manifest to object storage.
 
 ```sh
 set -a
@@ -170,6 +170,6 @@ npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/explorer>. Vite proxies `/api/` and `/tiles/` to Django on port 8000 and versioned `/assets/` requests to the Node service on port 8081. See the [frontend guide](https://github.com/Daniel-Alemu-G/SIS/blob/feat/frontend-ui/web/README.md) for proxy overrides, production builds and tests.
+Open <http://127.0.0.1:5173/explorer>. Vite proxies `/api/` to Django on port 8000 and versioned `/assets/` requests, including raster PMTiles, to the Node service on port 8081. See the [frontend guide](https://github.com/Daniel-Alemu-G/SIS/blob/feat/frontend-ui/web/README.md) for proxy overrides, production builds and tests.
 
 ## Limitations

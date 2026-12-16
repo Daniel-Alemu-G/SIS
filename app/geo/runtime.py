@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import json
 from pathlib import Path
+import re
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -20,6 +21,7 @@ from .woreda_lookup import read_lookup
 
 
 SEASONS = ("kiremt", "belg", "bega")
+_TILE_FILE = re.compile(r"[a-z][a-z0-9_]{0,59}(?:\.[0-9a-f]{12})?\.pmtiles\Z")
 
 
 def _configured_value(name):
@@ -85,6 +87,34 @@ def _load_package(source: InputPath, manifest, *, size: int | None = None):
     return Package(path, manifest, indices, {band["name"]: band for band in manifest["bands"]}, stack_v2.frozen_engine(manifest))
 
 
+def load_raster_tiles(source: InputPath, package, layers, *, identities=None):
+    """Validate the pre-rendered PMTiles manifest and compose versioned archive URLs."""
+    manifest = read_json(source, identities=identities)
+    if not isinstance(manifest, dict) or manifest.get("format") != "pmtiles":
+        raise ValueError("RASTER_TILES_MANIFEST_PATH format must be 'pmtiles'")
+    if manifest.get("stack_version") != package.version:
+        raise ValueError("raster tile manifest stack_version does not match the served stack")
+    maxzoom = manifest.get("maxzoom")
+    if type(maxzoom) is not int or not 0 <= maxzoom <= 22:
+        raise ValueError("raster tile manifest maxzoom must be an integer between 0 and 22")
+    entries = manifest.get("layers")
+    if not isinstance(entries, dict):
+        raise ValueError("raster tile manifest layers must be an object")
+    if not settings.ASSET_BASE_URL:
+        raise ValueError("Set ASSET_BASE_URL to advertise the raster PMTiles host")
+    base = f"{settings.ASSET_BASE_URL.rstrip('/')}/v{package.version}/frontend"
+    urls = {}
+    for layer_id, entry in entries.items():
+        layer = layers.get(layer_id)
+        if layer is None or not layer["available"]:
+            continue
+        name = entry.get("file") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or _TILE_FILE.fullmatch(name) is None:
+            raise ValueError(f"invalid raster tile file for layer {layer_id}")
+        urls[layer_id] = f"{base}/{name}"
+    return {"format": "pmtiles", "base_url": base, "maxzoom": maxzoom, "layers": urls}
+
+
 def load_woreda_lookup(package, path: InputPath | None = None, *, identities=None):
     if path is None:
         path = configured_input("WOREDA_LOOKUP_PATH")
@@ -107,6 +137,7 @@ class Runtime:
     ramps: dict
     labels: dict
     meta: dict
+    raster_tiles: dict | None
     signatures: dict
     remote: RemoteObjectChecks
 
@@ -115,12 +146,14 @@ class Runtime:
                 and self.remote.unchanged(cached=cache_remote))
 
 
-@lru_cache(maxsize=1)
-def get_runtime():
+@lru_cache(maxsize=2)
+def get_runtime(*, with_raster_tiles=True):
     try:
         paths = {name: configured_input(name) for name in (
             "MANIFEST_PATH", "WOREDA_LOOKUP_PATH", "LAYERS_PATH", "FACTOR_LABELS_PATH", "CROPS_META_PATH", "ATTRIBUTION_PATH",
         )}
+        if with_raster_tiles and settings.RASTER_TILES_MANIFEST_PATH:
+            paths["RASTER_TILES_MANIFEST_PATH"] = configured_input("RASTER_TILES_MANIFEST_PATH")
         rasters = tuple(configured_input(name) for name in ("STACK_PATH", "DEM90_PATH", "SLOPE90_PATH"))
         stack, dem_source, slope_source = rasters
         signatures = {path: signature(path) for path in (*paths.values(), *rasters) if isinstance(path, Path)}
@@ -139,6 +172,8 @@ def get_runtime():
             "seasons": list(crop.seasons), "layer_id": f"viability_{crop.crop}",
         } for crop in package.engine.config.crops}
         ramps, layers = layer_catalogue(read_json(paths["LAYERS_PATH"], identities=identities), package.bands, crops)
+        raster_tiles = (load_raster_tiles(paths["RASTER_TILES_MANIFEST_PATH"], package, layers, identities=identities)
+                        if "RASTER_TILES_MANIFEST_PATH" in paths else None)
         params = manifest["scoring"]["configuration"]["params"]
         initial_grid = manifest["grid"]
         meta = {"stack_version": package.version, "raster_sha256": manifest["raster_sha256"],
@@ -159,7 +194,9 @@ def get_runtime():
             meta["display_assets"] = {"roads": f"{base}/roads.pmtiles",
                                       "regions": f"{base}/eth_admin1_region.geojson",
                                       "woredas": f"{base}/eth_admin3_woreda.geojson"}
-        runtime = Runtime(package, dem, slope, lookup, crops, layers, ramps, labels, meta, signatures, RemoteObjectChecks(identities))
+        runtime = Runtime(package=package, dem=dem, slope=slope, lookup=lookup, crops=crops, layers=layers,
+                          ramps=ramps, labels=labels, meta=meta, raster_tiles=raster_tiles,
+                          signatures=signatures, remote=RemoteObjectChecks(identities))
         if not runtime.files_unchanged():
             raise ValueError("serving inputs changed during startup; deploy immutable files and restart")
         return runtime

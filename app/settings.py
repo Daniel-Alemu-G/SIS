@@ -1,14 +1,30 @@
 """Settings for the read-only advisory API; no accounts or session middleware."""
 
 import os
+from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
 def csv_env(name, default=""):
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+def path_env(name):
+    """Resolve local paths from the repository root, never the process directory.
+
+    Deployments use s3:// URIs or absolute paths and are returned unchanged.
+    """
+    value = os.environ.get(name)
+    if not value or "://" in value:
+        return value
+    path = Path(value).expanduser()
+    return str(path if path.is_absolute() else BASE_DIR / path)
 
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
@@ -45,33 +61,34 @@ DATABASES = {"default": postgis_settings(DATABASE_URL)} if POSTGIS_ENABLED else 
 CORS_ALLOWED_ORIGINS = csv_env("CORS_ALLOWED_ORIGINS")
 CORS_EXPOSE_HEADERS = ["X-Stack-Version", "Retry-After"]
 SOIL_REQUESTS_PER_MINUTE = int(os.environ.get("API_REQUESTS_PER_MINUTE", "60"))
-TILE_CACHE_SECONDS = int(os.environ.get("TILE_CACHE_SECONDS", "31536000"))
-TILE_MAX_ZOOM = 10
+RASTER_TILES_MAX_ZOOM = int(os.environ.get("RASTER_TILES_MAX_ZOOM", "10"))
 GDAL_CACHE_MAX_MB = int(os.environ.get("GDAL_CACHE_MAX_MB", "64"))
 
-STACK_PATH = os.environ.get("STACK_PATH")
-MANIFEST_PATH = os.environ.get("MANIFEST_PATH")
-DEM90_PATH = os.environ.get("DEM90_PATH")
-SLOPE90_PATH = os.environ.get("SLOPE90_PATH")
+STACK_PATH = path_env("STACK_PATH")
+MANIFEST_PATH = path_env("MANIFEST_PATH")
+DEM90_PATH = path_env("DEM90_PATH")
+SLOPE90_PATH = path_env("SLOPE90_PATH")
 SLOPE90_UNIT = os.environ.get("SLOPE90_UNIT", "percent")
 R2_ENDPOINT_URL = os.environ.get("R2_ENDPOINT_URL")
-WOREDA_LOOKUP_PATH = os.environ.get("WOREDA_LOOKUP_PATH")
-LAYERS_PATH = os.environ.get("LAYERS_PATH")
-FACTOR_LABELS_PATH = os.environ.get("FACTOR_LABELS_PATH")
-CROPS_META_PATH = os.environ.get("CROPS_META_PATH")
-ATTRIBUTION_PATH = os.environ.get("ATTRIBUTION_PATH")
+WOREDA_LOOKUP_PATH = path_env("WOREDA_LOOKUP_PATH")
+LAYERS_PATH = path_env("LAYERS_PATH")
+FACTOR_LABELS_PATH = path_env("FACTOR_LABELS_PATH")
+CROPS_META_PATH = path_env("CROPS_META_PATH")
+ATTRIBUTION_PATH = path_env("ATTRIBUTION_PATH")
 
-WOREDA_SOURCE_PATH = os.environ.get("WOREDA_SOURCE_PATH")
-PLACES_SOURCE_PATH = os.environ.get("PLACES_SOURCE_PATH")
-ROADS_SOURCE_PATH = os.environ.get("ROADS_SOURCE_PATH")
-SAMPLES_SOURCE_PATH = os.environ.get("SAMPLES_SOURCE_PATH")
-LOAD_AUDIT_DIR = os.environ.get("LOAD_AUDIT_DIR")
-REGION_SOURCE_PATH = os.environ.get("REGION_SOURCE_PATH")
-DISPLAY_WORK_DIR = os.environ.get("DISPLAY_WORK_DIR")
-DISPLAY_OUTPUT_DIR = os.environ.get("DISPLAY_OUTPUT_DIR")
+WOREDA_SOURCE_PATH = path_env("WOREDA_SOURCE_PATH")
+PLACES_SOURCE_PATH = path_env("PLACES_SOURCE_PATH")
+ROADS_SOURCE_PATH = path_env("ROADS_SOURCE_PATH")
+SAMPLES_SOURCE_PATH = path_env("SAMPLES_SOURCE_PATH")
+LOAD_AUDIT_DIR = path_env("LOAD_AUDIT_DIR")
+REGION_SOURCE_PATH = path_env("REGION_SOURCE_PATH")
+DISPLAY_WORK_DIR = path_env("DISPLAY_WORK_DIR")
+DISPLAY_OUTPUT_DIR = path_env("DISPLAY_OUTPUT_DIR")
 TIPPECANOE_PATH = os.environ.get("TIPPECANOE_PATH", "tippecanoe")
 TILE_JOIN_PATH = os.environ.get("TILE_JOIN_PATH", "tile-join")
 ASSET_BASE_URL = os.environ.get("ASSET_BASE_URL", "").rstrip("/")
+RASTER_TILES_MANIFEST_PATH = path_env("RASTER_TILES_MANIFEST_PATH")
+PMTILES_PATH = os.environ.get("PMTILES_PATH", "pmtiles")
 
 LOGGING = {
     "version": 1,

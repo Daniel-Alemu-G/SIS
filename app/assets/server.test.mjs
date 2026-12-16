@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,4 +76,35 @@ test('serves only versioned assets with byte ranges, encoding negotiation and CO
   assert.equal((await fetch(`${base}/v1/roads.pmtiles`)).status, 404);
   assert.equal((await fetch(`${base}/v2/eth_admin3_woreda.geojson.gz`)).status, 404);
   assert.equal((await fetch(url, { method: 'POST' })).status, 405);
+});
+
+test('serves versioned raster PMTiles from the frontend directory with byte ranges', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'soil-assets-'));
+  await writeFile(join(directory, 'roads.pmtiles'), Buffer.from('roads'));
+  const geojson = Buffer.from('{}');
+  for (const name of ['eth_admin1_region.geojson', 'eth_admin3_woreda.geojson']) {
+    await writeFile(join(directory, name), geojson);
+    await writeFile(join(directory, `${name}.gz`), gzipSync(geojson));
+  }
+  await mkdir(join(directory, 'frontend'));
+  const archive = Buffer.from('PMTiles\x03raster archive');
+  await writeFile(join(directory, 'frontend', 'soil_score_overall.0123456789ab.pmtiles'), archive);
+  await writeFile(join(directory, 'frontend', 'ignored.txt'), 'x');
+  const server = await createAssetServer({ directory, version: 2 });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}/assets`;
+  const url = `${base}/v2/frontend/soil_score_overall.0123456789ab.pmtiles`;
+  const head = await fetch(url, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-type'), 'application/vnd.pmtiles');
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  const ranged = await raw(url, { range: 'bytes=0-7' });
+  assert.equal(ranged.status, 206);
+  assert.deepEqual(ranged.body, archive.subarray(0, 8));
+  assert.equal((await fetch(`${base}/v2/frontend/ignored.txt`)).status, 404);
 });

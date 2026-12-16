@@ -1,6 +1,6 @@
 import type { FeatureCollection, Polygon } from 'geojson';
 import type { GeoJSONSource, Map as GLMap, StyleSpecification } from 'maplibre-gl';
-import { apiUrl, isBounds } from '../api/client';
+import { isBounds } from '../api/client';
 import type { Bounds, Catalogue, Layer, LocatedReport, Meta } from '../api/client';
 
 export const DEFAULT_BASEMAP = 'https://tiles.openfreemap.org/styles/positron';
@@ -57,7 +57,7 @@ export function putBoundaries(map: GLMap, assets: Meta['display_assets']) {
   }
   if (assets?.regions) {
     map.addSource('regions', { type: 'geojson', data: assets.regions });
-    map.addLayer({ id: 'region-lines', type: 'line', source: 'regions', paint: { 'line-color': '#253b34', 'line-width': 1.6, 'line-opacity': 0.84 } });
+    map.addLayer({ id: 'region-lines', type: 'line', source: 'regions', paint: { 'line-color': '#8b93a1', 'line-width': 1, 'line-opacity': 0.5 } });
   }
   if (assets?.woredas) {
     map.addLayer({ id: WOREDA_HIGHLIGHT, type: 'line', source: 'woredas', filter: ['==', ['get', 'pcode'], ''],
@@ -88,8 +88,8 @@ export function setCellOutline(map: GLMap, cell?: LocatedReport['cell']) {
 export function setRaster(map: GLMap, layer: Layer | undefined, catalogue: Catalogue, bounds: Bounds) {
   if (map.getLayer(RASTER)) map.removeLayer(RASTER);
   if (map.getSource(RASTER)) map.removeSource(RASTER);
-  if (!layer) return;
-  map.addSource(RASTER, { type: 'raster', tiles: [apiUrl(catalogue.tiles.replace('{layer_id}', layer.id))],
+  if (!layer?.pmtiles) return;
+  map.addSource(RASTER, { type: 'raster', url: `pmtiles://${layer.pmtiles}`,
     tileSize: 256, maxzoom: catalogue.maxzoom, bounds });
   const below = map.getLayer(WOREDA_HIT) ? WOREDA_HIT : map.getLayer('region-lines') ? 'region-lines' : 'plot-cell-fill';
   map.addLayer({ id: RASTER, type: 'raster', source: RASTER, paint: { 'raster-opacity': 0.8, 'raster-fade-duration': 150 } }, below);

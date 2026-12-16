@@ -1,11 +1,12 @@
 from contextlib import redirect_stdout
-from io import BytesIO, StringIO
+from io import StringIO
 import json
 import math
 import os
 from pathlib import Path
 import random
 import tempfile
+from types import SimpleNamespace
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -14,15 +15,14 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 import numpy as np
 from osgeo import gdal, osr
-from PIL import Image
 import rasterio
 from rasterio.windows import Window
 
 from app.geo import views
 from app.geo.catalogue import layer_catalogue
-from app.geo.rasters import cell_at, dataset, gdal_cache_stats, raster_env, read_cell, transformer, validate_terrain
-from app.geo.runtime import get_runtime, load_package
-from app.geo.tiles import HALF_WORLD, render_pixels
+from app.geo.rasters import cell_at, dataset, gdal_cache_stats, raster_env, read_cell, validate_terrain
+from app.geo.runtime import get_runtime, load_package, load_raster_tiles
+from app.geo.tiles import render_pixels, tiles_covering_grid
 from config import grid
 
 
@@ -80,6 +80,80 @@ class StackApiUnitTests(SimpleTestCase):
         self.assertFalse(layers["missing"]["available"])
         self.assertNotIn("sg_n", layers)
         self.assertNotIn("TBD", json.dumps(layers))
+
+    def test_local_path_settings_are_anchored_to_the_project(self):
+        from app.settings import BASE_DIR, path_env
+
+        with patch.dict(os.environ, {"SOIL_TEST_PATH": "data/processed/example.tif"}):
+            self.assertEqual(path_env("SOIL_TEST_PATH"), str(BASE_DIR / "data/processed/example.tif"))
+        with patch.dict(os.environ, {"SOIL_TEST_PATH": str(BASE_DIR / "data/absolute.tif")}):
+            self.assertEqual(path_env("SOIL_TEST_PATH"), str(BASE_DIR / "data/absolute.tif"))
+        with patch.dict(os.environ, {"SOIL_TEST_PATH": "~/example.tif"}):
+            self.assertEqual(path_env("SOIL_TEST_PATH"), str(Path.home() / "example.tif"))
+        with patch.dict(os.environ, {"SOIL_TEST_PATH": "s3://bucket/release/file.tif"}):
+            self.assertEqual(path_env("SOIL_TEST_PATH"), "s3://bucket/release/file.tif")
+
+    def test_grid_tile_ranges_cover_the_extent(self):
+        columns, rows = tiles_covering_grid(10)
+        self.assertEqual((len(columns), len(rows)), (44, 34))
+        self.assertEqual((columns.start, rows.start), (605, 469))
+        for zoom in (0, 5):
+            columns, rows = tiles_covering_grid(zoom)
+            self.assertTrue(columns and rows)
+            self.assertGreaterEqual(columns.start, 0)
+            self.assertLessEqual(columns.stop, 1 << zoom)
+            self.assertGreaterEqual(rows.start, 0)
+            self.assertLessEqual(rows.stop, 1 << zoom)
+
+    def test_layer_catalogue_publishes_manifest_pmtiles_urls(self):
+        runtime = SimpleNamespace(
+            package=SimpleNamespace(version=2),
+            layers={"soil_score_overall": {"id": "soil_score_overall", "available": True},
+                    "best_crop": {"id": "best_crop", "available": False}},
+            ramps={},
+            raster_tiles={"maxzoom": 10, "layers": {
+                "soil_score_overall": "https://assets.example/release/v2/frontend/soil_score_overall.0123456789ab.pmtiles",
+            }},
+        )
+        with patch("app.geo.views.get_runtime", return_value=runtime):
+            data = self.client.get("/api/layers/").json()
+        self.assertEqual(data["raster_tiles"], {"format": "pmtiles", "maxzoom": 10})
+        self.assertEqual(data["maxzoom"], 10)
+        self.assertEqual(data["layers"][0]["pmtiles"],
+                         "https://assets.example/release/v2/frontend/soil_score_overall.0123456789ab.pmtiles")
+        self.assertNotIn("pmtiles", data["layers"][1])
+
+    def test_raster_tile_manifest_urls_and_validation(self):
+        package = SimpleNamespace(version=2)
+        layers = {"soil_score_overall": {"id": "soil_score_overall", "available": True},
+                  "best_crop": {"id": "best_crop", "available": False}}
+        valid = {"format": "pmtiles", "stack_version": 2, "maxzoom": 10, "layers": {
+            "soil_score_overall": {"file": "soil_score_overall.0123456789ab.pmtiles"},
+            "best_crop": {"file": "best_crop.0123456789ab.pmtiles"},
+        }}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "raster_tiles_manifest.json"
+            path.write_text(json.dumps(valid))
+            with override_settings(ASSET_BASE_URL="https://assets.example/release/"):
+                data = load_raster_tiles(path, package, layers)
+            self.assertEqual(data["maxzoom"], 10)
+            self.assertEqual(data["base_url"], "https://assets.example/release/v2/frontend")
+            self.assertEqual(data["layers"], {
+                "soil_score_overall": "https://assets.example/release/v2/frontend/soil_score_overall.0123456789ab.pmtiles",
+            })
+            for changes, error in (
+                ({"format": "mbtiles"}, "format"),
+                ({"stack_version": 3}, "stack_version"),
+                ({"maxzoom": True}, "maxzoom"),
+                ({"layers": {"soil_score_overall": {"file": "../escape.pmtiles"}}}, "invalid raster tile file"),
+            ):
+                path.write_text(json.dumps({**valid, **changes}))
+                with override_settings(ASSET_BASE_URL="https://assets.example/release"), \
+                        self.assertRaisesRegex(ValueError, error):
+                    load_raster_tiles(path, package, layers)
+            with override_settings(ASSET_BASE_URL=""):
+                with self.assertRaisesRegex(ValueError, "ASSET_BASE_URL"):
+                    load_raster_tiles(path, package, layers)
 
     def test_gdal_cache_log_is_opt_in(self):
         with patch.dict(os.environ):
@@ -267,25 +341,17 @@ class PublishedStackApiTests(SimpleTestCase):
         self.assertEqual(reliability["value"], float(rainfall_reliability_normal(cv, threshold_ratio=ratio)))
         self.assertEqual(reliability["unit"], "%")
 
-    def test_catalogues_health_tiles_and_manifest_gate(self):
+    def test_catalogues_health_and_removed_tile_endpoint(self):
         layer_data = self.client.get("/api/layers/").json()
         self.assertTrue(all(row["band"] in self.runtime.package.indices for row in layer_data["layers"] if row["available"]))
         self.assertFalse(next(row for row in layer_data["layers"] if row["id"] == "best_crop")["available"])
+        self.assertNotIn("tiles", layer_data)
+        self.assertIsNone(layer_data["raster_tiles"])
+        self.assertEqual(layer_data["maxzoom"], settings.RASTER_TILES_MAX_ZOOM)
+        self.assertTrue(all("pmtiles" not in row for row in layer_data["layers"]))
         self.assertEqual(self.client.get("/api/crops/").json()["default"], "teff")
         self.assertEqual(self.client.get("/api/health/").json()["raster_sha256"], self.validation["raster_sha256"])
-        response = self.client.get("/tiles/v2/soil_score_overall/5/0/0.png")
-        self.assertEqual(response.status_code, 200)
-        tile = Image.open(BytesIO(response.content))
-        self.assertEqual(tile.size, (256, 256))
-        self.assertIsNone(tile.getchannel("A").getbbox())
-        self.assertEqual(response.headers["Cache-Control"], f"public, max-age={settings.TILE_CACHE_SECONDS}")
-        x, y = transformer("EPSG:3857").transform(38.74, 9.03)
-        z = 8
-        col, row = int((x + HALF_WORLD) / (2 * HALF_WORLD) * (1 << z)), int((HALF_WORLD - y) / (2 * HALF_WORLD) * (1 << z))
-        response = self.client.get(f"/tiles/v2/soil_score_overall/{z}/{col}/{row}.png")
-        self.assertEqual(Image.open(BytesIO(response.content)).getchannel("A").getextrema(), (0, 255))
-        self.assertEqual(self.client.get("/tiles/v1/landcover/5/0/0.png").status_code, 404)
-        self.assertEqual(self.client.get("/tiles/v2/best_crop/5/0/0.png").status_code, 404)
+        self.assertEqual(self.client.get("/tiles/v2/soil_score_overall/5/0/0.png").status_code, 404)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "tampered.json"
             manifest = self.runtime.package.manifest

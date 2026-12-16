@@ -22,25 +22,26 @@ from .raster_sources import raster_options
 _local = threading.local()
 
 
-def raster_env(path):
+def raster_env(path, *, cache_mb=None):
     # /vsis3/ signs with the AWS credentials in the process environment.
     options = raster_options(path)
-    if settings.GDAL_CACHE_MAX_MB > 0:
+    limit = settings.GDAL_CACHE_MAX_MB if cache_mb is None else cache_mb
+    if limit > 0:
         # Bound the process-wide block cache instead of GDAL's 5%-of-RAM default,
         # which can exceed a small dyno's memory limit. rasterio requires an int and
         # GDAL >= 3.9 reads a bare GDAL_CACHEMAX value as bytes, so convert from MB.
-        options["GDAL_CACHEMAX"] = settings.GDAL_CACHE_MAX_MB * 1024 * 1024
+        options["GDAL_CACHEMAX"] = limit * 1024 * 1024
     return rasterio.Env(session=DummySession(), **options)
 
 
-def dataset(path, *, overview=None):
+def dataset(path, *, overview=None, cache_mb=None):
     if getattr(_local, "pid", None) != os.getpid():
         _local.pid = os.getpid()
         _local.handles = {}
     key = (path, overview)
     if key not in _local.handles:
         options = {} if overview is None else {"OVERVIEW_LEVEL": overview}
-        with raster_env(path):
+        with raster_env(path, cache_mb=cache_mb):
             _local.handles[key] = rasterio.open(path, sharing=False, **options)
     return _local.handles[key]
 

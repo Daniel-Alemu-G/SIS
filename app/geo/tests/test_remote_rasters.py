@@ -12,7 +12,6 @@ from unittest.mock import Mock, patch
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, override_settings
-from PIL import Image
 
 from app.geo.raster_sources import raster_options, raster_path
 from app.geo.runtime import get_runtime, read_json
@@ -176,12 +175,9 @@ class PublishedRemoteRasterTests(SimpleTestCase):
     def test_all_serving_data_can_load_from_r2(self):
         get_runtime.cache_clear()
         point = "/api/point/?lon=38.74&lat=9.03"
-        tile = "/tiles/v2/soil_score_overall/5/19/15.png"
-        local_point, local_tile = self.client.get(point), self.client.get(tile)
-        self.assertEqual((local_point.status_code, local_tile.status_code), (200, 200))
+        local_point = self.client.get(point)
+        self.assertEqual(local_point.status_code, 200)
         local_metadata = {url: self.client.get(url).json() for url in ("/api/meta/", "/api/layers/", "/api/crops/")}
-        with Image.open(BytesIO(local_tile.content)) as image:
-            self.assertIsNotNone(image.getchannel("A").getbbox())
         with self.remote_release("published", include_metadata=True) as (keys, objects, requests, etags, _):
             runtime = get_runtime()
             self.assertEqual(runtime.signatures, {})
@@ -198,11 +194,6 @@ class PublishedRemoteRasterTests(SimpleTestCase):
             self.assertEqual(len(requests), before_health)
             for url, expected in local_metadata.items():
                 self.assertEqual(self.client.get(url).json(), expected)
-
-            before_tile = len(requests)
-            self.assertEqual(self.client.get(tile).content, local_tile.content)
-            tile_bytes = sum(n for _, _, _, n in requests[before_tile:])
-            self.assertLess(tile_bytes, objects[keys["STACK_PATH"]].stat().st_size // 4)
 
             before_point = len(requests)
             self.assertEqual(self.client.get(point).json(), local_point.json())
@@ -227,18 +218,14 @@ class PublishedRemoteRasterTests(SimpleTestCase):
                 get_runtime()
 
     def test_failed_range_read_returns_503(self):
+        point = "/api/point/?lon=38.74&lat=9.03"
         with self.remote_release("denied") as (keys, objects, requests, _, denied):
             get_runtime()
             denied.add(keys["DEM90_PATH"])
-            report = self.client.get("/api/point/?lon=38.74&lat=9.03")
+            report = self.client.get(point)
             self.assertEqual(report.status_code, 503)
             self.assertEqual(report.json()["error"]["code"], "raster_unavailable")
-            denied.add(keys["STACK_PATH"])
-            tile = self.client.get("/tiles/v2/soil_score_overall/5/19/15.png")
-            self.assertEqual(tile.status_code, 503)
-            self.assertEqual(tile.json()["error"]["code"], "raster_unavailable")
-            for name in ("STACK_PATH", "DEM90_PATH"):
-                self.assertIn(("GET", keys[name], 403, 0), requests)
+            self.assertIn(("GET", keys["DEM90_PATH"], 403, 0), requests)
 
             del objects[keys["DEM90_PATH"]]
             get_runtime.cache_clear()

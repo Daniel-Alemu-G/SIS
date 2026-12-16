@@ -1,5 +1,6 @@
-"""Render a single versioned tile from the COG, never a derived map layer."""
+"""Render a tile from the COG for the offline PMTiles build, never per request."""
 
+from contextlib import nullcontext
 from io import BytesIO
 import math
 
@@ -28,6 +29,28 @@ def tile_transform(z, x, y):
     return Affine(width / SIZE, 0, west, 0, -width / SIZE, north)
 
 
+def tiles_covering_grid(z):
+    """XYZ column and row ranges whose 256 px tiles intersect the grid extent."""
+    if not 0 <= z <= 22:
+        raise ValueError("z must be an integer between 0 and 22")
+    count = 1 << z
+    width = 2 * HALF_WORLD / count
+    left, bottom, right, top = _GRID_BBOX
+
+    def column(lon):
+        return math.floor((lon + HALF_WORLD) / width)
+
+    def row(lat):
+        return math.floor((HALF_WORLD - lat) / width)
+
+    last = count - 1
+    first_col = max(0, min(last, column(left)))
+    last_col = max(0, min(last, column(math.nextafter(right, -math.inf))))
+    first_row = max(0, min(last, row(math.nextafter(top, -math.inf))))
+    last_row = max(0, min(last, row(bottom)))
+    return range(first_col, last_col + 1), range(first_row, last_row + 1)
+
+
 def overview_level(factors, pixel_size):
     """Pick the coarsest stored overview no coarser than the display pixels."""
     for index in range(len(factors) - 1, -1, -1):
@@ -53,16 +76,18 @@ def render_pixels(values, valid, layer, ramp, confidence=None):
     return rgba
 
 
-def png(pixels):
+def png(pixels, *, compress_level=6):
     out = BytesIO()
-    Image.fromarray(pixels).save(out, format="PNG")
+    Image.fromarray(pixels).save(out, format="PNG", compress_level=compress_level)
     return out.getvalue()
 
 
 EMPTY = png(np.zeros((SIZE, SIZE, 4), dtype=np.uint8))
 
 
-def tile_png(runtime, layer, z, x, y):
+def tile_png(runtime, layer, z, x, y, *, cache_mb=None, manage_env=True, compress_level=6):
+    """Render one tile. manage_env=False lets the offline builder keep one GDAL
+    environment (and its block cache) alive across many tiles."""
     transform = tile_transform(z, x, y)
     west, north = transform * (0, 0)
     east, south = transform * (SIZE, SIZE)
@@ -75,17 +100,25 @@ def tile_png(runtime, layer, z, x, y):
     # WarpedVRT alone can read the native grid even for a zoomed-out tile.
     overview = overview_level(package.manifest["overview_factors"], transform.a)
     options = dict(crs=WEB, transform=transform, width=SIZE, height=SIZE, src_nodata=grid.NODATA, nodata=grid.NODATA)
+    categorical = layer["type"] != "continuous"
     # Independently clip to the country's nearest mask and to valid source cells,
-    # so the bilinear image cannot bleed across country/no-data edges.
-    with raster_env(package.stack_path):
-        src = dataset(package.stack_path, overview=overview)
-        with WarpedVRT(src, resampling=Resampling.nearest, **options) as vrt:
-            nearest, mask = vrt.read([index, package.indices["ethiopia_mask"]])
-        valid = (mask == 1) & (nearest != grid.NODATA) & np.isfinite(nearest)
+    # so the bilinear image cannot bleed across country/no-data edges. Continuous
+    # layers read only the mask here; their values come from the bilinear pass.
+    env = raster_env(package.stack_path, cache_mb=cache_mb)
+    with env if manage_env else nullcontext():
+        src = dataset(package.stack_path, overview=overview, cache_mb=cache_mb)
+        if categorical:
+            with WarpedVRT(src, resampling=Resampling.nearest, **options) as vrt:
+                values, mask = vrt.read([index, package.indices["ethiopia_mask"]])
+            valid = (mask == 1) & (values != grid.NODATA) & np.isfinite(values)
+        else:
+            with WarpedVRT(src, resampling=Resampling.nearest, **options) as vrt:
+                mask = vrt.read(package.indices["ethiopia_mask"])
+            valid = mask == 1
         if not valid.any():
             return EMPTY
         confidence = None
-        if layer["type"] == "continuous":
+        if not categorical:
             fade = layer.get("fade_by_confidence")
             indices = [index, package.indices["es_confidence"]] if fade else [index]
             with WarpedVRT(src, resampling=Resampling.bilinear, **options) as vrt:
@@ -94,6 +127,7 @@ def tile_png(runtime, layer, z, x, y):
             valid &= (values != grid.NODATA) & np.isfinite(values)
             if fade:
                 confidence = np.where(np.isfinite(result[1]) & (result[1] != grid.NODATA), result[1], 0)
-        else:
-            values = nearest
-    return png(render_pixels(values, valid, layer, runtime.ramps.get(layer.get("ramp")), confidence))
+            if not valid.any():
+                return EMPTY
+    return png(render_pixels(values, valid, layer, runtime.ramps.get(layer.get("ramp")), confidence),
+               compress_level=compress_level)

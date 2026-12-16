@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { open } from 'node:fs/promises';
+import { open, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -10,6 +10,7 @@ const TYPES = {
   'eth_admin1_region.geojson': 'application/geo+json',
   'eth_admin3_woreda.geojson': 'application/geo+json',
 };
+const TILE_NAME = /^[a-z][a-z0-9_]{0,59}(\.[0-9a-f]{12})?\.pmtiles$/;
 
 async function* bytes(file, start, end) {
   for (let position = start; position <= end;) {
@@ -21,14 +22,18 @@ async function* bytes(file, start, end) {
   }
 }
 
-async function openAsset(path, opened) {
+async function openAsset(path, opened, hashed = true) {
   const file = await open(path, 'r');
   opened.push(file);
-  const { size, mtime } = await file.stat();
+  const { size, mtime, mtimeMs } = await file.stat();
   if (size <= 0) throw new Error(`Empty display asset: ${path}`);
-  const hash = createHash('sha256');
-  for await (const chunk of bytes(file, 0, size - 1)) hash.update(chunk);
-  return { file, size, mtime, etag: `"${hash.digest('hex')}"` };
+  let etag = `"${size}-${Math.floor(mtimeMs)}"`;
+  if (hashed) {
+    const hash = createHash('sha256');
+    for await (const chunk of bytes(file, 0, size - 1)) hash.update(chunk);
+    etag = `"${hash.digest('hex')}"`;
+  }
+  return { file, size, mtime, etag };
 }
 
 export function byteRange(header, size) {
@@ -71,6 +76,16 @@ export async function createAssetServer({ directory, version, origins = [], cach
       const ranged = name === 'roads.pmtiles';
       const gzip = ranged ? null : await openAsset(join(directory, `${name}.gz`), opened);
       paths.set(`/assets/v${version}/${name}`, { type, ranged, plain, gzip });
+    }
+    const frontend = join(directory, 'frontend');
+    const names = await readdir(frontend).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const name of names.filter(name => TILE_NAME.test(name)).sort()) {
+      const plain = await openAsset(join(frontend, name), opened, false);
+      paths.set(`/assets/v${version}/frontend/${name}`,
+        { type: 'application/vnd.pmtiles', ranged: true, plain, gzip: null });
     }
   } catch (error) {
     await Promise.allSettled(opened.map(file => file.close()));
