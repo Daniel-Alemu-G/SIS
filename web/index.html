@@ -1,14 +1,348 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0f766e" />
-    <link rel="icon" type="image/svg+xml" href="/ethiopia.svg" />
-    <title>Crop Viability Information System</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ET Soil & Crop Viabiliy information</title>
+  <meta name="description" content="Aggregated soil nutrition and properties, weather, elevation, slope and road accessibility for Ethiopia. A rule-based crop viability map at 1 km resolution.">
+  <link rel="icon" type="image/svg+xml" href="/et.svg">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#methodology">Skip to methodology</a>
+
+  <div class="hero-stage">
+    <div class="hero-bg">
+      <div class="hero-map" id="hero-map" aria-hidden="true"></div>
+      <header class="site-header">
+        <div class="site-header__inner">
+          <a class="brand" href="#top" aria-label="ET Soil information &amp; Crop viability, back to top">
+            <img src="/logo.png" width="1184" height="864" alt="">
+            <span class="brand__text">ET Soil information &amp;<br> Crop viability</span>
+          </a>
+          <nav class="site-nav" aria-label="Primary">
+            <a class="site-nav__note" href="https://dataspace.copernicus.eu/data-collections/complementary-data" target="_blank">Design Inspiration?</a>
+            <a class="btn btn--header btn--outline-light" href="https://github.com/Daniel-Alemu-G" target="_blank" rel="noopener noreferrer">Contact Developer</a>
+            <a class="btn btn--header btn--dark" href="https://github.com/Daniel-Alemu-G/SIS" target="_blank" rel="noopener noreferrer">
+              <svg class="icon-github" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span>View on GitHub</span>
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <div class="hero__inner">
+        <h1>Ethiopian Soil Information and Crop<br>viability System</h1>
+        <p class="hero__lede">Aggregated Soil nutrition and properties along with weather, elevation, slope, road accessibility and administration boundaries. Factors used to score soil sampled at 1KM resolution with elevation and slope at 90m resolution. Soil properties obtained and resampled and made complete by a combination of ISRIC's SoilGrids, WoSIS and ATI/MOA EthioSIS</p>
+        <div class="hero__actions">
+          <a class="btn btn--hero btn--outline-light btn--hero-outline" href="https://github.com/Daniel-Alemu-G" target="_blank" rel="noopener noreferrer">Contact Developer</a>
+          <a class="btn btn--hero btn--white" href="/viability">Launch Application</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-stripes" aria-hidden="true">
+      <span class="stripe stripe--white"></span>
+      <span class="stripe stripe--green"></span>
+      <span class="stripe stripe--orange"></span>
+    </div>
+  </div>
+
+  <main>
+    <section class="methodology" id="methodology" aria-labelledby="methodology-title">
+      <div class="methodology__header">
+        <h2 class="methodology__title" id="methodology-title">Methodology</h2>
+      </div>
+
+      <div class="methodology__layout">
+        <aside class="methodology-nav" aria-label="Methodology sections">
+          <nav>
+          <a href="#summary"><span class="nav-index">[1]</span><span>Summary</span></a>
+          <a href="#pipeline"><span class="nav-index">[2]</span><span>The pipeline at a glance</span></a>
+          <a href="#common-grid"><span class="nav-index">[3]</span><span>The common grid</span></a>
+          <a href="#ethiosis-idw"><span class="nav-index">[4]</span><span>IDW estimates from EthioSIS</span></a>
+          <a href="#resampling"><span class="nav-index">[5]</span><span>Resampling, Reprojection and Google Earth Engine</span></a>
+          <a href="#derivation"><span class="nav-index">[6]</span><span>Derivation</span></a>
+          <a href="#closest-roads"><span class="nav-index">[7]</span><span>Closest roads</span></a>
+          <a href="#scoring"><span class="nav-index">[8]</span><span>Scoring</span></a>
+          <a href="#limitations"><span class="nav-index">[9]</span><span>Limitations and next steps</span></a>
+          </nav>
+        </aside>
+
+        <article class="methodology-content">
+<h2 id="summary">Summary</h2>
+<p>This project is a 1 km resolution crop viability map of Ethiopia, built from public nutrient, soil, weather, and terrain data that had to be resampled, derived, and estimated before it could be scored.</p>
+<p>Before moving further into the technicalities of the methodology, I would like to first go over what this project is and isn't. The scope of the project is a rule-based, explainable viability estimate per 1 km cell for staple Ethiopian crops namely: teff, maize, wheat, sorghum, barley, and chickpea, with more crops planned in the future; plus drought risk, seasonal rainfall, nutrients, and many more factors of interest. All of this information was obtained by deriving estimating and applying various algorithms to publicly available data, then made accessible through an intuitive web UI. <span class="underline-red"><strong>However, this is not a yield predictor or plot-level agronomic advice.</strong></span></p>
+<h2 id="pipeline">The pipeline at a glance</h2>
+<ol class="steps">
+<li><strong>Fetch:</strong> Collecting publicly available data sources
+<div class="table-wrap" role="region" aria-label="Data table" tabindex="0">
+<table>
+<thead><tr>
+<th scope="col">Data</th>
+<th scope="col">Provider</th>
+<th scope="col">Use</th>
+</tr></thead>
+<tbody>
+<tr><td>SoilGrids</td><td>ISRIC</td><td>Soil pH, texture, cation exchange capacity, organic carbon, coarse fragments and nitrogen</td></tr>
+<tr><td>AfricanSoilGrids</td><td>ISRIC</td><td>Extractable phosphorus, Total Nitrogen</td></tr>
+<tr><td>EthioSIS</td><td>Ethiopia Ministry of Agriculture and Agricultural Transformation Agency</td><td>Soil nutrient point samples</td></tr>
+<tr><td>Copernicus DEM</td><td>Copernicus (ESA)</td><td>Elevation and slope</td></tr>
+<tr><td>ESA WorldCover</td><td>ESA</td><td>Land cover</td></tr>
+<tr><td>CHIRPS</td><td>Climate Hazards Center, UC Santa Barbara</td><td>Rainfall</td></tr>
+<tr><td>CHIRTS</td><td>Climate Hazards Center, UC Santa Barbara</td><td>Temperature</td></tr>
+<tr><td>OCHA COD-AB</td><td>OCHA via HDX</td><td>Administrative boundaries and capitals</td></tr>
+<tr><td>OpenStreetMap</td><td>OpenStreetMap contributors and Geofabrik</td><td>Roads</td></tr>
+</tbody>
+</table></div></li>
+<li><strong>Resample and Reproject:</strong> Prepare and stage the inputs in a scratch workspace: resample, reproject and mask them against a common grid.</li>
+<li><strong>Derive:</strong> slope from DEM, seasonal rainfall from CHIRPS, seasonal temperature from CHIRTS, and estimate EthioSIS nutrients with IDW.</li>
+<li><strong>Descriptive Grid:</strong> A single 38 Band grid that assembles majority of the data on a common CRS and resolution along with a band mainfest to records each band's name, unit, type, nodata value, source and derivation.</li>
+<li><strong>Scored Grid:</strong> The soil quality (Nutritional + Soil properties like coarse fragments), drought risk (seasonal rainfall CV across years), crop viability (acceptable ranges (ramped/trapezoid) vs present), limiting factors and best crop, appending 22 scoring bands to make a 60-band scored stack.</li>
+<li><strong>Serve:</strong> Using GeoDjango for the backend to read the bands and run the scoring functions and produce a factor breakdown per 1KM cel in addition to sampling the separate native 90 m DEM and 90 m Albers slope rasters for exact elevation and slope of a cel.</li>
+<li><strong>Frontend Rendering:</strong> MapLibre and PMtiles on React (Vite) were used to display the final results. The visual colored rendering uses OpenStreetMap's Positron base map then reads PMTiles generated by the above process direclty from object storage (no server per-request processing) to paint the base map. Upon clicking a location, the scores are returned from the backend. Fuzzy search of Woreda's and Areas is also made available with PostGIS and PostgreSQL Triagram.</li>
+</ol>
+<p>Spliting the deliverables into tiles that are Object storage served tiles (acces through http range requests) and point data breakdown that required DB and compute significantly lowers the compute and memory use on the backend.  Its cost is that changing a threshold or source requires a new stack version and tile build; the accepted package is not edited in place.</p>
+<h2 id="common-grid">The common grid</h2>
+<p>Sources listed down in the previous section arrive at different resolutions and in different coordinate systems: SoilGrids at 250 m with Hemolosine Projection, the DEM at 90 m, WorldCover at 10 m, CHIRPS at about 5 km, CHIRTS on its own grid, slope in Albers equal earth conic metres, and boundaries and roads as vectors. I needed one grid so every factor can be scored per cell and read with one point sample.</p>
+<p>I defined the grid once in a single configuration source: EPSG:4326, pixel-is-area cells of 1/120 degree (about 1 km), top-left origin at longitude 32.9 and latitude 14.9, 1812 columns by 1380 rows, or 2,500,560 cells, covering 32.9 to 48.0 degrees east and 3.4 to 14.9 degrees north. With this configuration, the Ethiopia mask contains 1,338,026 cells.</p>
+<p>All bands share physical float32 storage with <code>-9999</code> as nodata. Logical types stay in the manifest: masks are 0/1, class codes and IDs have predefined values by WorldCover, and continuous bands are measurements or scores. Every non-mask band is nodata outside Ethiopia. Bands are named in snake_case and accessed by name eg: <code>sg_cfvo</code> or <code>es_magnesium</code>.</p>
+<p>Given the nature of the pipeline, the stack is append-only and versioned, with <code>stack_version</code> in the manifest. The final output, which is a Cloud Optimized GeoTiff uses 256 by 256 tiles with DEFLATE compression and predictor 3. COG Overviews are regenerated directly from full-resolution values: average for continuous bands and mode for classes, IDs and the mask.</p>
+<p>When resampling from fine to coarse (for example Soilgrids at 250m to 1Km), Average resampling was used instead of bilinear. Class codes use mode because averaging land-cover classes produces meaningless values.</p>
+<p>A trade-off that was made here to get a common grid is that <strong>the grid is geographic, not equal-area</strong>. A cell is about 0.97 to 1.0 km wide depending on latitude and about 1.0 km tall, so averaging does not weight source pixels by true ground area.</p>
+<h2 id="ethiosis-idw">IDW estimates from EthioSIS</h2>
+<p><strong>Work in progress</strong>: Replacing IDW estimates with Random Forest ML spatial predictions.</p>
+<p>The EthioSIS CSV provided by the Ethiopian MoA has 52,055 rows and soil measurements at point locations. After dropping 45 rows with blank or invalid coordinates and averaging six duplicate coordinate pairs, 52,004 unique sample locations remain. Measurements are point data, so for continous data I needed estimates on the full grid for the eleven nutrients.</p>
+<div class="table-wrap" role="region" aria-label="Data table" tabindex="0">
+<table>
+<thead><tr>
+<th scope="col">property</th>
+<th scope="col">coverage</th>
+<th scope="col">state</th>
+<th scope="col">reason</th>
+</tr></thead>
+<tbody>
+<tr><td>Acidity - exchangeable [ExchAcid_ph0-kcl1m]</td><td>5,049 (9.70%)</td><td>excluded</td><td>low coverage</td></tr>
+<tr><td>Boron (B) - extractable [Extr_m3]</td><td>51,484 (98.90%)</td><td>included</td><td>-</td></tr>
+<tr><td>Calcium (Ca++) - extractable [Extr_m3]</td><td>52,032 (99.96%)</td><td>included</td><td>-</td></tr>
+<tr><td>Carbon (C) - organic [OrgC_dc-ht-analyser]</td><td>11,032 (21.19%)</td><td>excluded</td><td>low coverage</td></tr>
+<tr><td>Carbon (C) - organic [OrgC_wc-cro3-walkleyblack]</td><td>6,700 (12.87%)</td><td>included</td><td>-</td></tr>
+<tr><td>Cobalt [Extr_m3]</td><td>50,846 (97.68%)</td><td>included</td><td>-</td></tr>
+<tr><td>Copper (Cu) - extractable [Extr_m3]</td><td>52,021 (99.93%)</td><td>included</td><td>-</td></tr>
+<tr><td>Iron (Fe) - extractable [Extr_m3]</td><td>52,032 (99.96%)</td><td>included</td><td>-</td></tr>
+<tr><td>Magnesium (Mg) - extractable [Extr_m3]</td><td>52,029 (99.95%)</td><td>included</td><td>-</td></tr>
+<tr><td>Manganese (Mn) - extractable [Extr_m3]</td><td>52,031 (99.95%)</td><td>included</td><td>-</td></tr>
+<tr><td>Molybdenium [Extr_m3]</td><td>44,114 (84.74%)</td><td>included</td><td>-</td></tr>
+<tr><td>Nitrogen (N) - total [TotalN_dc]</td><td>11,032 (21.19%)</td><td>excluded</td><td>low coverage</td></tr>
+<tr><td>Nitrogen (N) - total [TotalN_kjeldahl-nh4]</td><td>6,700 (12.87%)</td><td>included</td><td>-</td></tr>
+<tr><td>Phosphorus (P) - extractable [Extr_m3]</td><td>51,742 (99.40%)</td><td>included</td><td>-</td></tr>
+<tr><td>Potassium (K) - extractable [Extr_m3]</td><td>52,031 (99.95%)</td><td>included</td><td>-</td></tr>
+<tr><td>Silica [Extr_m3]</td><td>50,324 (96.67%)</td><td>included</td><td>-</td></tr>
+<tr><td>Sodium (Na) - extractable [Extr_m3]</td><td>52,032 (99.96%)</td><td>included</td><td>-</td></tr>
+<tr><td>Sulfur (S) - extractable [Extr_m3]</td><td>51,949 (99.80%)</td><td>included</td><td>-</td></tr>
+<tr><td>Zinc (Zn) - extractable [Extr_m3]</td><td>51,962 (99.82%)</td><td>included</td><td>-</td></tr>
+<tr><td>aluminiumProperty [Extr_m3]</td><td>45,333 (87.09%)</td><td>excluded</td><td>Irrelevant</td></tr>
+<tr><td>aluminiumProperty [ExchAcid_ph0-kcl1m]</td><td>6,699 (12.87%)</td><td>excluded</td><td>Irrelevant</td></tr>
+<tr><td>cationExchangeCapacitycSoilProperty [CEC_ph7-nh4oac]</td><td>335 (0.64%)</td><td>excluded</td><td>low coverage</td></tr>
+<tr><td>electricalConductivityProperty [EC_ratio1-2]</td><td>37,101 (71.27%)</td><td>included</td><td>-</td></tr>
+<tr><td>organicMatterProperty [CaCO3_acid-hcl-nodc]</td><td>5,401 (10.38%)</td><td>excluded</td><td>low coverage</td></tr>
+<tr><td>pH - Hydrogen potential [pHH2O_ratio1-2]</td><td>38,602 (74.16%)</td><td>included</td><td>-</td></tr>
+</tbody>
+</table></div>
+<p>The IDW estimator maps columns by header, blanks nonpositive values and values above each nutrient's 99.9th percentile, and averages samples sharing exact coordinates. It converts degrees to kilometres by scaling longitude by <code>111.32 * cos(mid-latitude)</code> and latitude by <code>110.57</code>. For each nutrient it builds a separate SciPy <code>cKDTree</code> over samples that have that measurement, finds up to eight neighbours within 20 km of each cell centre, and weights them by <code>1 / distance²</code> with a 50 m minimum distance. Eight skewed nutrients (calcium, copper, iron, manganese, potassium, sodium, sulfur and zinc) are interpolated in log space and exponentiated back. A nutrient stays missing when no valid sample is within 20 km. Confidence is a separate nearest-sample query: <code>max(0, 1 - distance_km / 20)</code>, so it is 1 at a sample and 0 at the cutoff.</p>
+<p>IDW estimate was used because it is deterministic and local, needs no variogram model or stationarity assumption like kriging, and handles nutrient-specific missing samples naturally through one tree per nutrient. The log transform stops a few high values from dominating a neighbourhood. The input IDW raster is 1813 columns wide; the extra eastern column is verified to contain no valid nutrient values and zero confidence, then the first 1812 columns are copied without interpolation. Nutrient-specific gaps are preserved even where confidence is positive: 78,415 inside-country cells lack molybdenum but lie within the 20 km radius.</p>
+<p>The confidence band measures distance to the nearest sample, not estimation uncertainty. The scoring spec says measured EthioSIS coverage is under 30% of Ethiopia; the resulting raster has positive confidence in 963,115 of 1,338,026 inside-country cells, about 72%. <strong>Confidence is zero in 374,911 cells, about 28%</strong>.</p>
+<h2 id="resampling">Resampling, Reprojection and Google Earth Engine</h2>
+<p>Preparing the inputs changes resolution, projection and format before stack assembly. WorldCover and CHIRTS were prepared in Google Earth Engine so I could reduce 10 m tiles and daily climate images server-side instead of downloading them.</p>
+<h3 id="soilgrids">SoilGrids</h3>
+<p><strong>Original format.</strong> Global 250 m rasters for each property, supplied in three depth horizons (0-5, 5-15 and 15-30 cm).</p>
+<p><strong>Preparation.</strong> The horizons were combined into a depth-weighted 0–30 cm mean, values were converted to conventional units (pH, %, cmol(c)/kg, g/kg, mg/kg, and vol %), rasters were reprojected from the source CRS to EPSG:4326, and valid source pixels were averaged onto the 1 km grid. Average resampling uses all contributing 250 m pixels rather than sampling a few points, though averaging occurs across soil boundaries.</p>
+<p><strong>Final format.</strong> 1 km float32 bands on the canonical grid, masked outside Ethiopia, with source gaps kept as nodata. Nitrogen stays in mg/kg and is the sole nitrogen input.</p>
+<h3 id="africansoilgrids-phosphorus">AfricanSoilGrids phosphorus</h3>
+<p><strong>Original format.</strong> Africa-wide extractable phosphorus raster.</p>
+<p><strong>Preparation.</strong> The Africa-wide product was warped to an Ethiopia bounding box in EPSG:4326 using average resampling by default, producing an aligned 1 km raster. For the accepted stack, these values were retained as-is in mg/100kg without scaling, log transformation, or back-transformation; source gaps were preserved, and cells outside Ethiopia were masked.</p>
+<p><strong>Final format.</strong> One 1 km float32 band on the canonical grid, with values above the provisional sanity range retained.</p>
+<h3 id="copernicus-dem">Copernicus DEM</h3>
+<p><strong>Original format.</strong> 90 m Copernicus DEM GLO-90 Cloud Optimized GeoTIFF tiles.</p>
+<p><strong>Preparation.</strong> The tiles were mosaicked into a 90 m EPSG:4326 raster and retained for exact elevation lookups, while a separate 1 km version was resampled by snapping the destination bounds outward and reprojecting to EPSG:4326. Bilinear resampling is used by default in the resampling helper, with average resampling also supported.</p>
+<p><strong>Final format.</strong> A 90 m mosaic used for exact click elevation, and one 1 km <code>elevation_m</code> band on the canonical grid used for scoring and map display. The 1 km version smooths local relief; exact clicks read the 90 m mosaic.</p>
+<h3 id="chirps-rainfall">CHIRPS v3 rainfall</h3>
+<p><strong>Original format.</strong> Monthly rainfall GeoTIFFs provided from 1996 to 2026 at about 5 km resolution.</p>
+<p><strong>Preparation.</strong> Each cell was upsampled into 1KM cells using Bilinear Sampling. <strong>This did not add any spatial detail, and was only done for the purposes of lining up with the rest of the common grid</strong>. A seasonal rainfal and basic drought risk analysis was done which is better described in the next section.</p>
+<p><strong>Final format.</strong> A nine-band seasonal GeoTIFF on the 1 km grid, with mean, standard deviation and CV bands for Kiremt, Belg and Bega, stored as float32 with nodata outside the country mask.</p>
+<h3 id="esa-worldcover">ESA WorldCover 2021</h3>
+<p><strong>Original format.</strong> 10 m land-cover class tiles from the WorldCover 2021 v200 collection.</p>
+<p><strong>Preparation.</strong> In Google Earth Engine the collection was first clipped to Ethiopia, then <code>reduceResolution</code> was used with <code>ee.Reducer.mode()</code> and <code>maxPixels: 65536</code>. The output is reprojected to EPSG:4326 at 1000 m scale, and exported a GeoTIFF.</p>
+<p><strong>Final format.</strong> One 1 km class-code band on the canonical grid, stored as exact integers in float32 with nodata outside Ethiopia. Mode keeps legal class codes intact but loses sub-cell class fractions and mixed pixels.</p>
+<h3 id="chirts-temperature">CHIRTS-daily temperature</h3>
+<p><strong>Original format.</strong> Daily maximum and minimum temperature at about 5 km from the CHIRTS-daily collection, covering 2002-2016.</p>
+<p><strong>Preparation.</strong> In Google Earth Engine I grouped the daily images by month, resampled each image bilinearly to the canonical 1/120 degree grid, and averaged to monthly Tmax and Tmin, exporting 180-band monthly stacks. I then averaged each calendar month across the 30 years, computed monthly mean temperature as <code>(Tmax + Tmin) / 2</code>, and took the equal-weight mean of the months in each season.</p>
+<p><strong>Final format.</strong> Three 1 km float32 temperature bands on the canonical grid in degrees Celsius (<code>tmean_kiremt_c</code>, <code>tmean_belg_c</code>, <code>tmean_bega_c</code>), masked outside Ethiopia.</p>
+<h2 id="derivation">Derivation</h2>
+<p>Three bands are derived numerically: slope, seasonal rainfall and seasonal temperature.</p>
+<p><strong>Slope.</strong> The slope calculation warps the Copernicus DEM bilinearly into a metre-based Albers equal-area projection at 90 m, then uses GDAL <code>DEMProcessing</code> with the <code>Horn slope algorithm</code>, <code>computeEdges=True</code> and percent output. The stack slope preparation converts every valid 90 m pixel with <code>degrees(arctan(percent / 100))</code> before GDAL averages those degree values onto the 1 km grid. I converted before averaging because the mean of a nonlinear conversion is not the conversion of the mean; the existing 1 km percentage slope reaches 138.6% and cannot be relabelled as mean degrees. The cost is that warping to 90 m Albers resamples the DEM once more, and averaging degrees loses the within-cell distribution. For exact click values the API samples the native Albers raster after transforming the click into its CRS, then converts percent to degrees after sampling. That is labelled exact 90 m slope, separate from the 1 km mean band.</p>
+<p><strong>Seasonal rainfall.</strong> The season definitions used in the context of Ethiopia are as follows.</p>
+<ul>
+<li>Kirem: June - September</li>
+<li>Belg: February - May</li>
+<li>Bega: October - January</li>
+</ul>
+<p><strong>Next year's January belongs to the Bega that began in the previous year's October.</strong></p>
+<p>The first step was to fetch 30 years of monthtly rainfall data for Ethiopia, that is August 1996 to August 2026. The approach here was to sum the monthes within each complete season-year. Partial season-years at the ends are dropped. For each season it computes the long-term mean, sample standard deviation with <code>ddof=1</code>, and coefficient of variation as <code>std / mean</code>. The results were placed on a 9 band GeoTIFF  I used seasonal totals because scoring depends on water available in the growing season, and <code>cv</code> describes year-to-year reliability. The cost is a short 15-year climate baseline, a noisy ratio in dry cells, and bilinear upsampling from about 5 km that adds no real spatial detail. Bega is kept as information and excluded from the drought risk calculation because it is the dry season.</p>
+<p><strong>Seasonal temperature.</strong> The temperature step averages each calendar month across the 15 years 2002-2016, computes monthly mean temperature as <code>(Tmax + Tmin) / 2</code>, then takes the equal-weight mean of the months in each season. The three bands are <code>tmean_kiremt_c</code>, <code>tmean_belg_c</code> and <code>tmean_bega_c</code>. Equal month weights are simple and match the seasonal definition, but the result is a smooth monthly climatology. However, It cannot show daily heat stress.</p>
+<h2 id="closest-roads">Closest roads</h2>
+<p>The OSM/Geofabrik Ethiopia extract from OpenStreetMap is one mixed-geometry GeoPackage layer with 450,047 records: 447,034 lines, 2,617 points and 396 polygons. It has no <code>fclass</code> or <code>ref</code> column, and only 10,290 records have any populated name field. The a road distance for every 1 km cell (<code>dist_main_road_km</code>, <code>dist_any_road_km</code>, <code>dist_town_km</code> were deferred. Roads are stored as PostGIS line features and queried as named objects instead.</p>
+<p>We keep track of approved motor-road classes and excludes mixed non-line records and disallowed classes, loading 395,963 lines, of which 14,581 are main roads. On a click, a nearest road finding sql query uses the GiST-indexed geography <code>&lt;-&gt;</code> operator to get a small candidate set, takes the exact distance of those candidates as an upper bound, then runs an indexed <code>ST_DWithin</code> search within that bound and ranks by spheroidal <code>ST_Distance</code> in kilometres. I refined after KNN because index ordering uses spherical distance and can differ from true spheroidal distance. The same routine finds nearest main road, administrative capital and EthioSIS sample. A versioned PMTiles archive (built with Tippecanoe), displays main roads at low zoom and all approved classes at higher zoom.</p>
+<p>The roads were kept in PostGIS because point lookup returns exact straight-line distance plus name, class and geometry without quantising everything to a 1 km cell. <strong>However, these are straight-line distances, not travel times or routes</strong>. <code>surface</code> is populated on only 47,886 records (10.64%), so <strong>"main" does not mean "all-weather"</strong>.</p>
+<p><strong>Most roads in Ethiopia unfortunately unnamed</strong>. Sometimes, the names of two cities that are clearly connected by the road are used to name the road, for example, "cityA-cityB road". Other times the API shows the nearest administrative capital as clearly labelled derived context, not an official road name or route.</p>
+<h2 id="scoring">Scoring</h2>
+<p>The scoring engine turns band values into 0-1 scores using ranges supplied in the soil threshold table, the crop requirement table and the tuning parameters (full tables on appendix 1,2 and 3 attached at the end of this page). No thresholds reside in code. The scoring functions provide three shapes: <code>ramp_up</code>, <code>ramp_down</code> and <code>trapezoid</code>. A single evaluator is used by both the offline build and the point-report endpoint, so batch and click values can be checked for exact agreement. Due the nature of the current pipeline requiring rework for changes, the accepted configuration and calibration are frozen in a manifest, so later edits to the tables cannot silently change an old stack's explanation.</p>
+<p><strong>Ramp up</strong>: The score rises linearly from 0 to 1 as the value increases, then stays at 1. It models a minimum requirement: below some value the crop can't grow, and more is better until it's enough.</p>
+<pre><code>score = clamp((x - a) / (b - a), 0, 1)</code></pre>
+<p>a is where the score leaves 0, b is where it reaches 1.</p>
+<p><strong>Ramp down</strong>: The mirror image: the score is 1 up to a point, then falls linearly to 0. It models a maximum tolerance, such as slope or waterlogging risk, where more is worse.</p>
+<pre><code>score = clamp((d - x) / (d - c), 0, 1)</code></pre>
+<p>c is where the score starts falling, d is where it reaches 0.</p>
+<p><strong>Trapezoid</strong> A ramp up, a flat top, and a ramp down joined together. It models a crop with an optimal range and tolerable limits on both sides, which fits most factors (rainfall, temperature, elevation, pH).</p>
+<pre><code>score = clamp(min((x - a) / (b - a), 1, (d - x) / (d - c)), 0, 1)</code></pre>
+<p>It's defined by four numbers:</p>
+<div class="table-wrap" role="region" aria-label="Data table" tabindex="0">
+<table>
+<thead><tr>
+<th scope="col">Point</th>
+<th scope="col">Meaning</th>
+</tr></thead>
+<tbody>
+<tr><td><code>a</code></td><td>Absolute minimum. Score is 0 at or below this.</td></tr>
+<tr><td><code>b</code></td><td>Start of the optimal range. Score hits 1.</td></tr>
+<tr><td><code>c</code></td><td>End of the optimal range. Score starts dropping.</td></tr>
+<tr><td><code>d</code></td><td>Absolute maximum. Score is 0 at or above this.</td></tr>
+</tbody>
+</table></div>
+<p>Between b and c the score is 1.</p>
+<p>Illustrative example (made-up numbers, not your teff values): a crop with a=1000, b=1800, c=2400, d=3000 m elevation scores 0 at 1000 m, 0.5 at 1400 m, 1 from 1800 to 2400 m, and 0.5 at 2700 m.</p>
+<p><strong>Soil quality.</strong> The basic tier scores pH, organic carbon, nitrogen, phosphorus, cation exchange capacity and slope, then combines them as <code>0.5 * mean + 0.5 * min</code>. Missing basic input propagates as <code>NaN</code>, never as zero. The detailed tier adds ten EthioSIS nutrients (K, Mg, S, Zn, Cu, Fe, Ca, Mn, Mo, Na); missing EthioSIS factors are ignored in the detailed score and lower the blend weight <code>w = es_confidence * (available_es_factors / expected_es_factors)</code>. Basic and detailed are blended by <code>w</code>. A weight of 0.5 or more is labelled detailed, above 0 and below 0.5 partly detailed, and 0 basic. I combined mean and minimum because the minimum stops one severe deficiency from being averaged away, while the mean keeps the other factors informative. I blended by sample proximity instead of switching at a hard boundary because SoilGrids covers the whole country while EthioSIS measurements are local. Coarse fragments are excluded: the only threshold row is marked PROVISIONAL with no source.</p>
+<p>Drought risk selects the wetter of Kiremt and Belg by mean rainfall in the cell, takes that season's CV, and applies <code>ramp_up</code> between the 25th and 90th percentiles of selected-season CV inside Ethiopia (0.154996 and 0.419084). The displayed soil score is <code>soil_quality * (1 - 0.2 * drought_risk)</code>, so variability lowers it by at most 20%. I used in-country percentiles instead of an external threshold because no sourced external bound was available.</p>
+<p>A downside here is that the basic tier is optimistic. Fewer factors can only raise the minimum, which is why the UI labels basic estimates and says micronutrients are not checked. Additionaly, <code>es_confidence</code> measures distance to the nearest sample, not accuracy of the estimate (Work in progress to replace the IDW with ML predictions with Random Forest).</p>
+<p><strong>Crop viability.</strong> Each crop has its own season list and gate ranges. Teff and chickpea use Kiremt; wheat, maize, sorghum and barley allow Kiremt or Belg. Gate factors are elevation, seasonal rainfall, seasonal temperature, rainfall reliability, pH and clay. The season is chosen by the best rainfall score, with ties broken by higher mean rainfall. Reliability is a Normal approximation to the probability of receiving at least 75% of seasonal mean rainfall, expressed in percent (it is not the probability of meeting a crop's water requirement). The gate is <code>sqrt(min(gate_scores) * geometric_mean(gate_scores))</code>; any zero gate forces the gate to zero. Additional factors are slope plus SoilGrids fertility, with EthioSIS fertility added in the detailed tier and blended by <code>w</code> using the same mean-plus-min rule. The modifier is <code>0.8 + 0.2 * additional_score</code>, so soil fertility and slope can reduce viability by at most 20%, except that a slope score of 0 forces viability to 0. Cells with open water, built-up land or missing required inputs are nodata; current cropland is not a filter because unfarmed land can still be viable.</p>
+<p>I used gates for climate and soil-physical limits and kept shared nutrients and slope as a scaling modifier because <strong>nutrient needs and slope tolerances are similar across the selected crops</strong>; putting them in the gate would make the six maps look alike, and thus provide very little insight. The hybrid gate forces a hard zero when any gate fails while the geometric mean lets all other gates still separate crops. The limiting factor is slope when its score is zero, otherwise the lowest gate factor when <code>gate &lt;= modifier</code>, otherwise the lowest additional factor in the dominant tier. <code>best_crop</code> stores the highest-scoring crop only when its score is at least 0.25, otherwise 0; <code>best_crop_margin</code> is best minus second-best, and a margin below 0.05 is shown as multiple suited.</p>
+<p><strong>Note</strong>: The literature ranges and the maps are not calibrated against observed yields.</p>
+<h2 id="limitations">Limitations and next steps</h2>
+<p>The main limits are known and retained in the reports:</p>
+<ul>
+<li>Chickpea work has not been completed due to the complex relationship with rainfal, growing seasons and dependence on previous rainy seasons' held moisture.</li>
+<li>Scores are advisory estimates from public data, not yield predictions or field measurements. No crop viability map has been validated against observed yield or area.</li>
+<li>The grid is nominal 1 km in EPSG:4326, not equal-area. Within-cell variation is averaged, and exact 90 m values exist only for click elevation and slope.</li>
+<li>Temprature baselines are short: 2002-2016 for temperature. CHIRPS is upsampled from about 5 km and CHIRTS monthly means hide daily extremes.</li>
+<li>EthioSIS coverage has a fixed 20 km cutoff. Confidence measures sample proximity, not error. About 28% of inside-country cells have zero confidence, and individual nutrients can be missing inside the radius.</li>
+<li>Road and centre distances are straight-line. Road names are sparse, capitals are not a complete town list, and markets are unavailable.</li>
+</ul>
+<p>The planned next step is a Random Forest regression model on EthioSIS samples with cross-validation, compared against the current IDW estimates on held-out samples. Other useful follow-up work is a coverage-radius sensitivity test, updating the tempratue baseline, and an optional comparison of crop viability with CSA woreda area or yield statistics. Those are future work; the current source code and served raster stack do not include them.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="appendix" id="appendix" aria-labelledby="appendix-title">
+      <div class="appendix__header">
+        <h2 class="appendix__title" id="appendix-title">Appendix</h2>
+      </div>
+
+      <div class="appendix__grid">
+        <a class="appendix-card" href="/appendix/soil_thresholds.csv" download="soil_thresholds.csv" aria-label="Download soil thresholds CSV">
+          <div class="appendix-card__preview" aria-hidden="true">
+            <table class="appendix-mini-table">
+              <thead>
+                <tr><th>factor</th><th>shape</th><th>a</th><th>b</th><th>unit</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>ph</td><td>trapezoid</td><td>4.5</td><td>6</td><td>pH</td></tr>
+                <tr><td>organic_carbon</td><td>ramp_up</td><td>5</td><td>30</td><td>g/kg</td></tr>
+                <tr><td>nitrogen</td><td>ramp_up</td><td>500</td><td>2500</td><td>mg/kg</td></tr>
+                <tr><td>phosphorus</td><td>ramp_up</td><td>0</td><td>3000</td><td>mg/100kg</td></tr>
+                <tr><td>cec</td><td>ramp_up</td><td>5</td><td>25</td><td>cmol(c)/kg</td></tr>
+                <tr><td>slope</td><td>ramp_down</td><td>4.6</td><td>16.7</td><td>degrees</td></tr>
+                <tr><td>coarse_fragments</td><td>ramp_down</td><td>15</td><td>50</td><td>vol %</td></tr>
+                <tr><td>potassium</td><td>ramp_up</td><td>90</td><td>190</td><td>mg/kg</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="appendix-card__meta">
+            <div>
+              <span class="appendix-card__type">CSV</span>
+              <h3 class="appendix-card__name">Soil thresholds</h3>
+              <span class="appendix-card__file">soil_thresholds.csv</span>
+            </div>
+            <span class="appendix-card__download" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </a>
+
+        <a class="appendix-card" href="/appendix/crop_requirments.csv" download="crop_requirments.csv" aria-label="Download crop thresholds CSV">
+          <div class="appendix-card__preview" aria-hidden="true">
+            <table class="appendix-mini-table">
+              <thead>
+                <tr><th>crop</th><th>factor</th><th>shape</th><th>a</th><th>b</th><th>unit</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>teff</td><td>elevation_m</td><td>trapezoid</td><td>1000</td><td>1700</td><td>m</td></tr>
+                <tr><td>teff</td><td>rain_season_mm</td><td>trapezoid</td><td>250</td><td>450</td><td>mm</td></tr>
+                <tr><td>teff</td><td>ph</td><td>trapezoid</td><td>5.0</td><td>5.5</td><td>pH</td></tr>
+                <tr><td>teff</td><td>clay_pct</td><td>trapezoid</td><td>10</td><td>20</td><td>%</td></tr>
+                <tr><td>teff</td><td>temperature</td><td>trapezoid</td><td>10</td><td>15</td><td>°C</td></tr>
+                <tr><td>teff</td><td>rain_reliability</td><td>ramp_up</td><td>45</td><td>75</td><td>%</td></tr>
+                <tr><td>wheat</td><td>elevation_m</td><td>trapezoid</td><td>1200</td><td>1800</td><td>m</td></tr>
+                <tr><td>wheat</td><td>rain_season_mm</td><td>trapezoid</td><td>250</td><td>450</td><td>mm</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="appendix-card__meta">
+            <div>
+              <span class="appendix-card__type">CSV</span>
+              <h3 class="appendix-card__name">Crop thresholds</h3>
+              <span class="appendix-card__file">crop_requirments.csv</span>
+            </div>
+            <span class="appendix-card__download" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </a>
+
+        <a class="appendix-card" href="/appendix/params.yaml" download="params.yaml" aria-label="Download tuning parameters YAML">
+          <div class="appendix-card__preview" aria-hidden="true">
+            <pre class="appendix-code">soil_quality:
+  mean_weight: 0.5
+  min_weight: 0.5
+drought:
+  weight: 0.2
+  cv_low_percentile: 25
+  cv_high_percentile: 90
+  percentile_method: linear
+blend:
+  detailed_label_min_weight: 0.5
+viability:
+  fertility_floor: 0.8
+  best_crop_min_score: 0.25
+  best_crop_tie_margin: 0.05
+score_classes: [25, 50, 70, 85]</pre>
+          </div>
+          <div class="appendix-card__meta">
+            <div>
+              <span class="appendix-card__type">YAML</span>
+              <h3 class="appendix-card__name">Tuning parameters</h3>
+              <span class="appendix-card__file">params.yaml</span>
+            </div>
+            <span class="appendix-card__download" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <script src="/script.js"></script>
+</body>
 </html>

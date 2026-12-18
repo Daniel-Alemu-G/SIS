@@ -1,0 +1,37 @@
+crop,factor,shape,a,b,c,d,unit,source
+teff,elevation_m,trapezoid,1000,1700,2200,2800,m,Ketema (1997); EIAR (2011); FAO EcoCrop
+teff,rain_season_mm,trapezoid,250,450,750,1200,mm,Ketema (1997); FAO EcoCrop
+teff,ph,trapezoid,5,5.5,7.5,8.2,pH,FAO EcoCrop; Taye et al. (2025); Ketema (1997)
+teff,clay_pct,trapezoid,10,20,65,80,%,Ketema (1997); Menna et al. (2015); Sys et al. (1993)
+teff,temperature,trapezoid,10,15,23,28,°C,Ketema (1997); Jimma et al. (2024); Taye et al. (2025)
+teff,rain_reliability,ramp_up,45,75,,,%,Hargreaves (1975); Doorenbos & Pruitt (1977)
+wheat,elevation_m,trapezoid,1200,1800,2600,3200,m,EIAR (2011); MoA AEZ Guidelines (2014)
+wheat,rain_season_mm,trapezoid,250,450,750,1200,mm,FAO (1986) Irrigation Water Mgmt No. 3; FAO EcoCrop
+wheat,ph,trapezoid,5.5,6,7.5,8.5,pH,FAO EcoCrop; Sys et al. (1993); Jimma et al. (2024)
+wheat,temperature,trapezoid,5,15,23,27,°C,FAO EcoCrop; Taye et al. (2025)
+wheat,clay_pct,trapezoid,10,20,45,65,%,Sys et al. (1993); FAO (2006)
+wheat,rain_reliability,ramp_up,50,80,,,%,Doorenbos & Pruitt (1977); FAO (1977)
+maize,elevation_m,trapezoid,300,1000,2000,2600,m,EIAR (2011); MoA AEZ Guidelines (2014)
+maize,rain_season_mm,trapezoid,350,500,900,1500,mm,FAO (1986) Irrigation Water Mgmt No. 3; FAO EcoCrop
+maize,ph,trapezoid,4.5,5.5,7,8.5,pH,FAO EcoCrop; Jimma et al. (2024)
+maize,temperature,trapezoid,10,18,30,35,°C,Sys et al. (1993); FAO EcoCrop
+maize,clay_pct,trapezoid,5,15,40,60,%,Sys et al. (1993); FAO (2006)
+maize,rain_reliability,ramp_up,55,80,,,%,Doorenbos & Pruitt (1977); FAO (1977)
+sorghum,elevation_m,trapezoid,0,500,1900,2500,m,EIAR (2011); FAO EcoCrop; Gebresamuel et al. (2022)
+sorghum,rain_season_mm,trapezoid,250,400,650,1000,mm,FAO (1986) Irrigation Water Mgmt No. 3; FAO EcoCrop
+sorghum,ph,trapezoid,5,5.5,7.5,8.5,pH,FAO EcoCrop; Sys et al. (1993)
+sorghum,temperature,trapezoid,12,20,32,40,°C,FAO EcoCrop; Sys et al. (1993)
+sorghum,clay_pct,trapezoid,5,15,55,70,%,Sys et al. (1993); FAO (2006)
+sorghum,rain_reliability,ramp_up,40,70,,,%,Hargreaves (1975); FAO (1977)
+barley,elevation_m,trapezoid,1500,2000,3000,3700,m,EIAR (2011); MoA AEZ Guidelines (2014)
+barley,rain_season_mm,trapezoid,200,400,650,1100,mm,FAO (1986) Irrigation Water Mgmt No. 3; FAO EcoCrop
+barley,ph,trapezoid,5.5,6,7.8,8.5,pH,FAO EcoCrop; Sys et al. (1993); Jimma et al. (2024)
+barley,temperature,trapezoid,5,12,20,28,°C,FAO EcoCrop; Sys et al. (1993); Taye et al. (2025)
+barley,clay_pct,trapezoid,8,15,35,55,%,Sys et al. (1993); FAO (2006)
+barley,rain_reliability,ramp_up,45,75,,,%,Hargreaves (1975); FAO (1977)
+chickpea,elevation_m,trapezoid,1000,1400,2300,2800,m,Bejiga (1994); EIAR (2011); FAO EcoCrop
+chickpea,rain_season_mm,trapezoid,250,400,650,1000,mm,FAO (1986); ICRISAT/ICARDA (Saxena); Bejiga (1994)
+chickpea,ph,trapezoid,5.5,6,8,9,pH,FAO EcoCrop; ICRISAT/ICARDA
+chickpea,clay_pct,trapezoid,15,25,60,75,%,Bejiga (1994); EIAR; Sys et al. (1993)
+chickpea,temperature,trapezoid,7,15,25,32,°C,FAO EcoCrop; ICRISAT/ICARDA
+chickpea,rain_reliability,ramp_up,45,75,,,%,Hargreaves (1975); FAO (1977)
